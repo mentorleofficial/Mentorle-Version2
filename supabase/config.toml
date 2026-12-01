@@ -22,6 +22,10 @@ verify_jwt = false
 [functions.send-session-reminders]
 verify_jwt = false
 
+[functions.send-order-email]
+# Book order emails; checks the caller itself (the payment code as the system, or an admin).
+verify_jwt = false
+
 [functions.send-booking-email]
 # The function checks the caller's login itself (must be the session's mentee, mentor or an admin).
 verify_jwt = false

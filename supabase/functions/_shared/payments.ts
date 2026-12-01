@@ -56,6 +56,8 @@ export type Outcome = {
   session_id?: string | null;
   registration_id?: string | null;
   membership_id?: string | null;
+  order_id?: string | null;
+  order_number?: string | null;
   needs_refund?: boolean;
 };
 
@@ -86,6 +88,16 @@ async function fulfil(admin: SupabaseClient, payment: Payment): Promise<Outcome>
     if (error) throw new Error(`activate_membership: ${error.message}`);
     return { ...base, membership_id: data as string };
   }
+  if (payment.kind === "order") {
+    const { data: before } = await admin.from("orders").select("status").eq("payment_id", payment.id).maybeSingle();
+    const { data, error } = await admin.rpc("complete_resource_order", { _payment_id: payment.id });
+    if (error) throw new Error(`complete_resource_order: ${error.message}`);
+    const orderId = data as string;
+    // Emails only the first time (a webhook and a verify call can both arrive).
+    if (!before || before.status === "pending_payment" || before.status === "failed") await sendOrderEmail(orderId, "paid");
+    const { data: order } = await admin.from("orders").select("order_number").eq("id", orderId).maybeSingle();
+    return { ...base, order_id: orderId, order_number: order?.order_number ?? null };
+  }
   return base;
 }
 
@@ -111,6 +123,7 @@ export async function settleFailed(admin: SupabaseClient, payment: Payment, gate
     .eq("id", payment.id)
     .neq("status", "paid"); // never undo a confirmed payment
   await admin.from("slot_holds").delete().eq("payment_id", payment.id);
+  if (payment.kind === "order") await admin.rpc("fail_resource_order", { _payment_id: payment.id });
 }
 
 // The booking confirmation emails, sent as the system (send-booking-email accepts the service role).
@@ -126,6 +139,19 @@ async function sendBookingEmail(sessionId: string) {
   }
 }
 
+// Order emails (confirmation to the student, alerts to Mentorle and the mentor), sent as the system.
+async function sendOrderEmail(orderId: string, type: "paid") {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-order-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+      body: JSON.stringify({ order_id: orderId, type }),
+    });
+  } catch (error) {
+    console.error("order email failed", error);
+  }
+}
+
 // What the payment delivered so far, for the status page.
 export function outcomeOf(payment: Payment): Outcome {
   const payload = payment.payload ?? {};
@@ -136,6 +162,8 @@ export function outcomeOf(payment: Payment): Outcome {
     session_id: payment.session_id,
     registration_id: (payload.registration_id as string | undefined) ?? null,
     membership_id: (payload.membership_id as string | undefined) ?? null,
+    order_id: payment.kind === "order" ? payment.reference_id : null,
+    order_number: ((payload.order as { order_number?: string } | undefined)?.order_number) ?? null,
     needs_refund: Boolean(payload.needs_refund),
   };
 }
