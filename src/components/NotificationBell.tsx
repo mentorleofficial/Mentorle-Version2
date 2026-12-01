@@ -125,6 +125,7 @@ const TYPE_STYLES: Record<string, NotifStyle> = {
 const NOTIF_ROUTES: Record<string, string> = {
   action_item_assigned: "/mentee/tasks",
   speaker_request: "/admin/speaker-requests",
+  contact_message: "/admin/messages",
   book_order: "/admin/book-orders",
 };
 

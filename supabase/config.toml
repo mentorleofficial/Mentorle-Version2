@@ -26,6 +26,10 @@ verify_jwt = false
 # Book order emails; checks the caller itself (the payment code as the system, or an admin).
 verify_jwt = false
 
+[functions.send-contact-email]
+# Contact form copy to the support inbox; public (senders aren't signed in), sends each new message once.
+verify_jwt = false
+
 [functions.send-booking-email]
 # The function checks the caller's login itself (must be the session's mentee, mentor or an admin).
 verify_jwt = false

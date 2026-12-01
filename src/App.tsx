@@ -64,6 +64,7 @@ const AdminMemberships = lazy(() => import("@/pages/AdminMemberships"));
 const AdminEventMode = lazy(() => import("@/pages/AdminEventMode"));
 const AdminEventStage = lazy(() => import("@/pages/AdminEventStage"));
 const AdminSpeakerRequests = lazy(() => import("@/pages/AdminSpeakerRequests"));
+const AdminContactMessages = lazy(() => import("@/pages/AdminContactMessages"));
 const AdminBooks = lazy(() => import("@/pages/AdminBooks"));
 const AdminBookEditor = lazy(() => import("@/pages/AdminBookEditor"));
 const AdminBookOrders = lazy(() => import("@/pages/AdminBookOrders"));
@@ -115,6 +116,7 @@ const App = () => (
                   <Route path="/admin/event-mode" element={<RoleGuard allowedRoles={["admin"]}><AdminEventMode /></RoleGuard>} />
                   <Route path="/admin/event-mode/:id/stage" element={<RoleGuard allowedRoles={["admin"]}><AdminEventStage /></RoleGuard>} />
                   <Route path="/admin/speaker-requests" element={<RoleGuard allowedRoles={["admin"]}><AdminSpeakerRequests /></RoleGuard>} />
+                  <Route path="/admin/messages" element={<RoleGuard allowedRoles={["admin"]}><AdminContactMessages /></RoleGuard>} />
                   <Route path="/admin/books" element={<RoleGuard allowedRoles={["admin"]}><AdminBooks /></RoleGuard>} />
                   <Route path="/admin/books/:id" element={<RoleGuard allowedRoles={["admin"]}><AdminBookEditor /></RoleGuard>} />
                   <Route path="/admin/book-orders" element={<RoleGuard allowedRoles={["admin"]}><AdminBookOrders /></RoleGuard>} />

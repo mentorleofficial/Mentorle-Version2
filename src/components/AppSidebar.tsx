@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  Inbox,
   Mic,
   Library,
   Package,
@@ -81,6 +82,7 @@ const AppSidebar = () => {
     { title: "Events", icon: CalendarDays, path: "/admin/events" },
     { title: "Event mode", icon: Radio, path: "/admin/event-mode" },
     { title: "Speaker requests", icon: Mic, path: "/admin/speaker-requests" },
+    { title: "Messages", icon: Inbox, path: "/admin/messages" },
     { title: "Books", icon: Library, path: "/admin/books" },
     { title: "Book orders", icon: Package, path: "/admin/book-orders" },
     { title: "Feedback", icon: Star, path: "/admin/feedback" },
