@@ -1,23 +1,28 @@
-// Creates a Cashfree order for a one-time charge: a paid 1:1 session, a paid event, or a plan pass (Pro Pass…).
+// Creates a Cashfree order for a one-time charge: a paid 1:1 session, a paid event, a plan pass (Pro Pass…) or a book.
 // Everything that decides the price is worked out here, never taken from the caller:
 //   session     prepare_paid_session() checks the mentee, the offering and that the time is an open slot, and
 //               gives the price and length; the slot is held for 15 minutes while they pay.
 //   event       the event's price; refused when full, past, or already registered.
 //   membership  the plan's price (one-time plans only); refused while a pass is active, except in its last
 //               30 days (then it extends the pass).
+//   order       a book (or other resource) format: create_resource_order() checks it's on sale, prices it (MRP, the
+//               everyone / member discount, GST, shipping) and records the order with the delivery address.
 // Members get their plan's session / event discount (the mentor is still paid on the full price).
 // Records a `payments` row and returns the payment_session_id for Cashfree's checkout.
 import { cashfree, cashfreeKeys, cashfreeMode, corsHeaders, json, serviceClient } from "../_shared/payments.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
 interface Payload {
-  kind: "session" | "event" | "membership";
+  kind: "session" | "event" | "membership" | "order";
   offering_id?: string;
   scheduled_at?: string;
   notes?: string;
   program_id?: string | null;
   event_id?: string;
   plan_id?: string;
+  format_id?: string;
+  contact?: { name?: string; email?: string; phone?: string };
+  shipping?: { name?: string; phone?: string; line1?: string; line2?: string; city?: string; state?: string; pincode?: string } | null;
   return_url?: string;
 }
 
@@ -39,7 +44,7 @@ Deno.serve(async (req) => {
 
     const body = (await req.json().catch(() => ({}))) as Payload;
     const { data: isMentee } = await admin.rpc("has_role", { _user_id: userId, _role: "mentee" });
-    if (!isMentee) return json({ error: "Only mentee accounts can buy sessions, events or passes" }, 403);
+    if (!isMentee) return json({ error: "Only student accounts can buy sessions, events, passes or books", code: "NOT_MENTEE" }, 403);
 
     // Back to the page that started checkout (same site only); Cashfree fills in {order_id}.
     const origin = req.headers.get("Origin") ?? "";
@@ -100,13 +105,23 @@ Deno.serve(async (req) => {
       referenceId = plan.id;
       details = { plan: { plan_id: plan.id, name: plan.name } };
       note = `Mentorle ${plan.name}`.slice(0, 200);
+    } else if (body.kind === "order") {
+      if (!body.format_id) return json({ error: "format_id is required" }, 400);
+      const contact = { name: body.contact?.name ?? "", email: userData.user.email ?? body.contact?.email ?? "", phone: body.contact?.phone ?? "" };
+      const { data, error } = await admin.rpc("create_resource_order", { _user_id: userId, _format_id: body.format_id, _contact: contact, _shipping: body.shipping ?? null });
+      if (error) return json({ error: error.message, code: error.hint || error.code }, error.hint === "already_owned" ? 409 : 400);
+      const created = (data as { order_id: string; order_number: string; total: number; title: string }[])[0];
+      listPrice = Number(created.total);
+      referenceId = created.order_id;
+      details = { order: { order_id: created.order_id, order_number: created.order_number } };
+      note = `Mentorle ${created.order_number}: ${created.title}`.slice(0, 200);
     } else {
       return json({ error: "Unknown kind" }, 400);
     }
 
     const amount = discount > 0 ? Math.round(listPrice * (1 - discount / 100) * 100) / 100 : listPrice;
     const { data: profile } = await admin.from("mentee_profiles").select("phone").eq("user_id", userId).maybeSingle();
-    const phone = (profile?.phone ?? "").replace(/\D/g, "").slice(-10) || "9999999999";
+    const phone = (body.kind === "order" ? body.contact?.phone ?? "" : "").replace(/\D/g, "").slice(-10) || (profile?.phone ?? "").replace(/\D/g, "").slice(-10) || "9999999999";
     const orderId = `mtl_${body.kind}_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
     const payload = { ...details, original_amount: listPrice, discount_percent: discount };
 
@@ -116,6 +131,7 @@ Deno.serve(async (req) => {
       .select("id")
       .single();
     if (payErr || !pay) return json({ error: "Couldn't start the payment" }, 500);
+    if (body.kind === "order") await admin.from("orders").update({ payment_id: pay.id }).eq("id", referenceId);
 
     if (hold) {
       const { data: holdId, error: holdErr } = await admin.rpc("reserve_slot", {
@@ -146,6 +162,7 @@ Deno.serve(async (req) => {
     if (!order.ok || !order.data.payment_session_id) {
       await admin.from("slot_holds").delete().eq("payment_id", pay.id);
       await admin.from("payments").update({ status: "failed", payload: { ...payload, cashfree: order.data } }).eq("id", pay.id);
+      if (body.kind === "order") await admin.rpc("fail_resource_order", { _payment_id: pay.id });
       return json({ error: "Couldn't start the payment with Cashfree" }, 502);
     }
     await admin.from("payments").update({ cashfree_payment_session_id: order.data.payment_session_id, status: "pending", updated_at: new Date().toISOString() }).eq("id", pay.id);

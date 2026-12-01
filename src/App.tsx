@@ -64,6 +64,9 @@ const AdminMemberships = lazy(() => import("@/pages/AdminMemberships"));
 const AdminEventMode = lazy(() => import("@/pages/AdminEventMode"));
 const AdminEventStage = lazy(() => import("@/pages/AdminEventStage"));
 const AdminSpeakerRequests = lazy(() => import("@/pages/AdminSpeakerRequests"));
+const AdminBooks = lazy(() => import("@/pages/AdminBooks"));
+const AdminBookEditor = lazy(() => import("@/pages/AdminBookEditor"));
+const AdminBookOrders = lazy(() => import("@/pages/AdminBookOrders"));
 const MentorEarnings = lazy(() => import("@/pages/MentorEarnings"));
 const AdminWithdrawals = lazy(() => import("@/pages/AdminWithdrawals"));
 const AdminMentorEarnings = lazy(() => import("@/pages/AdminMentorEarnings"));
@@ -75,7 +78,8 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
+        {/* Opt in to React Router v7 behaviour now (silences its warnings; no route here relies on the old behaviour). */}
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <BrandingProvider>
             <AuthProvider>
               <StickyActionBarProvider>
@@ -111,6 +115,9 @@ const App = () => (
                   <Route path="/admin/event-mode" element={<RoleGuard allowedRoles={["admin"]}><AdminEventMode /></RoleGuard>} />
                   <Route path="/admin/event-mode/:id/stage" element={<RoleGuard allowedRoles={["admin"]}><AdminEventStage /></RoleGuard>} />
                   <Route path="/admin/speaker-requests" element={<RoleGuard allowedRoles={["admin"]}><AdminSpeakerRequests /></RoleGuard>} />
+                  <Route path="/admin/books" element={<RoleGuard allowedRoles={["admin"]}><AdminBooks /></RoleGuard>} />
+                  <Route path="/admin/books/:id" element={<RoleGuard allowedRoles={["admin"]}><AdminBookEditor /></RoleGuard>} />
+                  <Route path="/admin/book-orders" element={<RoleGuard allowedRoles={["admin"]}><AdminBookOrders /></RoleGuard>} />
                   <Route path="/admin/withdrawals" element={<RoleGuard allowedRoles={["admin"]}><AdminWithdrawals /></RoleGuard>} />
                   <Route path="/admin/mentor-earnings" element={<RoleGuard allowedRoles={["admin"]}><AdminMentorEarnings /></RoleGuard>} />
                   <Route path="/admin/feedback" element={<RoleGuard allowedRoles={["admin"]}><AdminFeedback /></RoleGuard>} />
