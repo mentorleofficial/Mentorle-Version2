@@ -800,6 +800,8 @@ export type Database = {
       }
       mentor_applications: {
         Row: {
+          terms_accepted_at: string | null
+          terms_version: string | null
           admin_notes: string | null
           bio: string
           changes_feedback: string | null
@@ -824,6 +826,8 @@ export type Database = {
           years_experience: number
         }
         Insert: {
+          terms_accepted_at?: string | null
+          terms_version?: string | null
           admin_notes?: string | null
           bio: string
           changes_feedback?: string | null
@@ -848,6 +852,8 @@ export type Database = {
           years_experience?: number
         }
         Update: {
+          terms_accepted_at?: string | null
+          terms_version?: string | null
           admin_notes?: string | null
           bio?: string
           changes_feedback?: string | null
