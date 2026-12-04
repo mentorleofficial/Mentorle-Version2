@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Loader2, Wand2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,6 +45,9 @@ const SessionPricingSettings = () => {
   const [tiers, setTiers] = useState<MentorTier[]>([]);
   const [grid, setGrid] = useState<Grid>({});
   const [hourly, setHourly] = useState<Record<string, string>>({});
+  // One tier's grid at a time; edits to the others are kept until "Save session pricing" saves them all.
+  const [activeTier, setActiveTier] = useState<string | null>(null);
+  const tierSwitcher = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     (async () => {
@@ -56,6 +59,7 @@ const SessionPricingSettings = () => {
         ]);
         setTiers(tierRows);
         setGrid(toGrid(tierRows, priceRows));
+        setActiveTier(tierRows[0]?.key ?? null);
         if (settings) {
           setSettingsId(settings.id as string);
           setShare(String(settings.platform_share_percent ?? DEFAULT_PLATFORM_SHARE));
@@ -87,6 +91,8 @@ const SessionPricingSettings = () => {
     return found;
   }, [grid, tiers]);
 
+  const tierHasErrors = (tier: string) => SESSION_LENGTHS.some((minutes) => !!errors[cellKey(tier, minutes)]);
+
   const setCell = (tier: string, minutes: number, patch: Partial<Cell>) =>
     setGrid((prev) => ({ ...prev, [tier]: { ...prev[tier], [minutes]: { ...prev[tier]?.[minutes], ...patch } as Cell } }));
 
@@ -109,7 +115,13 @@ const SessionPricingSettings = () => {
 
   const save = async () => {
     if (Object.keys(errors).length > 0) {
-      toast({ variant: "destructive", title: "Fix the highlighted prices first" });
+      // Open the first tier with a problem, so the highlighted cell is visible.
+      const firstBad = tiers.find((tier) => tierHasErrors(tier.key));
+      if (firstBad) {
+        setActiveTier(firstBad.key);
+        tierSwitcher.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      toast({ variant: "destructive", title: "Fix the highlighted prices first", description: firstBad ? `Check the ${firstBad.name} tier.` : undefined });
       return;
     }
     if (tiers.some((tier) => !tier.name.trim())) {
@@ -185,8 +197,34 @@ const SessionPricingSettings = () => {
           </div>
         </div>
 
-        {tiers.map((tier) => (
-          <section key={tier.key} className="space-y-3" aria-labelledby={`tier-${tier.key}`}>
+        <div className="space-y-4">
+          <div ref={tierSwitcher} role="tablist" aria-label="Mentor tier" className="scroll-mt-4 inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
+            {tiers.map((tier) => {
+              const selected = tier.key === activeTier;
+              return (
+                <button
+                  key={tier.key}
+                  type="button"
+                  role="tab"
+                  id={`tier-tab-${tier.key}`}
+                  aria-selected={selected}
+                  aria-controls={`tier-panel-${tier.key}`}
+                  onClick={() => setActiveTier(tier.key)}
+                  className={`relative rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                    selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tier.name.trim() || tier.key}
+                  {tierHasErrors(tier.key) && (
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-destructive" aria-label="has errors" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+        {tiers.filter((tier) => tier.key === activeTier).map((tier) => (
+          <section key={tier.key} id={`tier-panel-${tier.key}`} role="tabpanel" aria-labelledby={`tier-tab-${tier.key}`} className="space-y-3">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor={`tier-${tier.key}`}>Tier name</Label>
@@ -205,7 +243,7 @@ const SessionPricingSettings = () => {
                   className="w-32"
                   type="number"
                   min={0}
-                  placeholder="e.g. 800"
+                  placeholder={grid[tier.key]?.[60]?.payout ? `now ${grid[tier.key][60].payout}` : "e.g. 800"}
                   value={hourly[tier.key] ?? ""}
                   onChange={(e) => setHourly((prev) => ({ ...prev, [tier.key]: e.target.value }))}
                 />
@@ -293,6 +331,7 @@ const SessionPricingSettings = () => {
             </div>
           </section>
         ))}
+        </div>
 
         <p className="text-xs text-muted-foreground">
           "Mentorle keeps" is the price minus the mentor payout and the gateway fee, before any member discount (members' discounts come out of
