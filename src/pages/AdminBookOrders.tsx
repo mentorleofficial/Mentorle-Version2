@@ -34,9 +34,10 @@ type Order = {
 type Event = { id: string; type: string; detail: string | null; visible_to_customer: boolean; created_at: string };
 
 const PER_PAGE = 20;
+// Opens on every paid order (e-books are delivered at once, so they'd never show under "to dispatch").
 const FILTERS = [
-  { value: "open", label: "To handle (paid, processing)" },
   { value: "all", label: "All paid orders" },
+  { value: "open", label: "Paperbacks to dispatch" },
   { value: "dispatched", label: "Dispatched" },
   { value: "delivered", label: "Delivered" },
   { value: "closed", label: "Cancelled / refunded" },
@@ -48,7 +49,7 @@ const AdminBookOrders = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [filter, setFilter] = useState("open");
+  const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const openId = params.get("order");
@@ -133,7 +134,11 @@ const AdminBookOrders = () => {
           </div>
         </div>
 
-        {toHandle > 0 && <p className="text-sm font-medium">{toHandle === 1 ? "1 paperback to dispatch" : `${toHandle} paperbacks to dispatch`}</p>}
+        {toHandle > 0 && filter !== "open" && (
+          <button type="button" onClick={() => { setFilter("open"); setPage(0); }} className="text-sm font-medium underline underline-offset-2 hover:text-primary">
+            {toHandle === 1 ? "1 paperback to dispatch" : `${toHandle} paperbacks to dispatch`}
+          </button>
+        )}
 
         <Card>
           <CardContent className="p-0">
@@ -143,6 +148,7 @@ const AdminBookOrders = () => {
                   <TableHead>Order</TableHead>
                   <TableHead>Student</TableHead>
                   <TableHead>Book</TableHead>
+                  <TableHead>Format</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
@@ -150,7 +156,7 @@ const AdminBookOrders = () => {
               <TableBody>
                 {paged.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
                       {orders.length ? "No orders match." : "No book orders yet."}
                     </TableCell>
                   </TableRow>
@@ -167,9 +173,14 @@ const AdminBookOrders = () => {
                     </TableCell>
                     <TableCell className="text-sm">
                       {o.order_items.map((i) => (
-                        <p key={i.id}>
-                          {i.title} <span className="text-muted-foreground">· {FORMAT_LABEL[i.format]}</span>
-                        </p>
+                        <p key={i.id}>{i.title}</p>
+                      ))}
+                    </TableCell>
+                    <TableCell>
+                      {o.order_items.map((i) => (
+                        <Badge key={i.id} variant={i.format === "paperback" ? "secondary" : "outline"} className="whitespace-nowrap">
+                          {FORMAT_LABEL[i.format]}
+                        </Badge>
                       ))}
                     </TableCell>
                     <TableCell className="text-right font-medium">{inr(Number(o.total))}</TableCell>

@@ -152,6 +152,12 @@ const ApplicationDetailDialog = ({ application, open, onOpenChange, onUpdated }:
             <div><span className="text-muted-foreground">Phone:</span> {application.phone || "—"}</div>
             <div><span className="text-muted-foreground">Years:</span> {application.years_experience}</div>
             <div><span className="text-muted-foreground">Submitted:</span> {formatISTDate(application.created_at)}</div>
+            <div className="sm:col-span-2">
+              <span className="text-muted-foreground">Mentor Terms:</span>{" "}
+              {application.terms_accepted_at
+                ? `Accepted ${formatISTDate(application.terms_accepted_at)} (version ${application.terms_version ?? "—"})`
+                : "Not recorded (applied before acceptance was required)"}
+            </div>
             {application.professional_status && (
               <div><span className="text-muted-foreground">Professional Status:</span> {application.professional_status}</div>
             )}

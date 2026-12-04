@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useToast } from "@/hooks/use-toast";
@@ -67,6 +68,8 @@ const schema = z
     professional_status: z.string().min(1, "Please select your professional status"),
     current_organization: z.string().trim().max(150).or(z.literal("")),
     current_role: z.string().trim().max(150).or(z.literal("")),
+    // Compulsory: the Mentor Terms & Conditions, Terms & Conditions and Privacy Policy (also enforced in the database).
+    accept_terms: z.boolean().refine((v) => v, "Accept the Mentor Terms & Conditions to apply"),
   })
   .superRefine((data, ctx) => {
     const status = data.professional_status;
@@ -100,6 +103,15 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>;
 type Stage = "wizard" | "otp" | "done";
+
+// The policies a mentor accepts when applying, on mentorle.in. The version is the documents' effective date.
+const MENTEE_SITE = ((import.meta.env.VITE_MENTEE_SITE_URL as string | undefined) ?? "https://mentorle.in").replace(/\/$/, "");
+const MENTOR_TERMS_VERSION = "2026-11-26";
+const POLICY_LINKS = [
+  { label: "Mentor Terms & Conditions", href: `${MENTEE_SITE}/mentor-terms` },
+  { label: "Terms & Conditions", href: `${MENTEE_SITE}/terms` },
+  { label: "Privacy Policy", href: `${MENTEE_SITE}/privacy` },
+];
 
 const STEPS = [
   { key: "account", label: "Account" },
@@ -150,6 +162,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
       professional_status: "",
       current_organization: "",
       current_role: "",
+      accept_terms: false,
     },
   });
 
@@ -182,6 +195,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
             professional_status: data.professional_status || "",
             current_organization: data.current_organization || "",
             current_role: data.current_role || "",
+            accept_terms: false,
           });
           setExpertise(data.expertise || []);
         } else {
@@ -260,7 +274,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
       return form.trigger(["bio", "linkedin_url", "portfolio_url", "twitter_url", "github_url"]);
     }
     if (idx === 2) {
-      const ok = await form.trigger(["years_experience", "professional_status", "current_organization", "current_role"]);
+      const ok = await form.trigger(["years_experience", "professional_status", "current_organization", "current_role", "accept_terms"]);
       let valid = ok;
       if (expertise.length === 0) {
         setExpertiseError("Add at least one expertise tag");
@@ -360,6 +374,8 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
               professional_status: values.professional_status || null,
               current_organization: values.current_organization || null,
               current_role: values.current_role || null,
+              terms_accepted_at: new Date().toISOString(),
+              terms_version: MENTOR_TERMS_VERSION,
               status: "pending",
               changes_feedback: null,
             })
@@ -383,6 +399,8 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
             professional_status: values.professional_status || null,
             current_organization: values.current_organization || null,
             current_role: values.current_role || null,
+            terms_accepted_at: new Date().toISOString(),
+            terms_version: MENTOR_TERMS_VERSION,
             status: "pending",
           });
           appErr = error;
@@ -508,6 +526,8 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
         professional_status: pending.values.professional_status || null,
         current_organization: pending.values.current_organization || null,
         current_role: pending.values.current_role || null,
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: MENTOR_TERMS_VERSION,
       });
       if (insErr) console.error("application insert failed", insErr);
 
@@ -917,6 +937,37 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
                 </div>
               )}
               {expertiseError && <p className="text-xs text-destructive">{expertiseError}</p>}
+            </div>
+
+            <div className="space-y-1.5 rounded-md border p-3">
+              <Controller
+                control={form.control}
+                name="accept_terms"
+                render={({ field }) => (
+                  <div className="flex items-start gap-2.5">
+                    <Checkbox
+                      id="accept_terms"
+                      checked={field.value}
+                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                      aria-invalid={!!form.formState.errors.accept_terms}
+                      className="mt-0.5"
+                    />
+                    <Label htmlFor="accept_terms" className="text-sm font-normal leading-snug">
+                      I have read and agree to the{" "}
+                      {POLICY_LINKS.map((link, i) => (
+                        <span key={link.href}>
+                          <a href={link.href} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-2">
+                            {link.label}
+                          </a>
+                          {i === 0 ? ", " : i === 1 ? " and " : ""}
+                        </span>
+                      ))}
+                      .
+                    </Label>
+                  </div>
+                )}
+              />
+              {form.formState.errors.accept_terms && <p className="text-xs text-destructive">{form.formState.errors.accept_terms.message}</p>}
             </div>
           </div>
         )}
