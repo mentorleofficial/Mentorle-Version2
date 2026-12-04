@@ -1,13 +1,14 @@
 // Creates a Cashfree order for a one-time charge: a paid 1:1 session, a paid event, a plan pass (Pro Pass…) or a book.
 // Everything that decides the price is worked out here, never taken from the caller:
 //   session     prepare_paid_session() checks the mentee, the offering and that the time is an open slot, and
-//               gives the price and length; the slot is held for 15 minutes while they pay.
+//               gives the price (tier pricing grid), length and mentor payout; the slot is held for 15 minutes
+//               while they pay.
 //   event       the event's price; refused when full, past, or already registered.
 //   membership  the plan's price (one-time plans only); refused while a pass is active, except in its last
 //               30 days (then it extends the pass).
 //   order       a book (or other resource) format: create_resource_order() checks it's on sale, prices it (MRP, the
 //               everyone / member discount, GST, shipping) and records the order with the delivery address.
-// Members get their plan's session / event discount (the mentor is still paid on the full price).
+// Members get their plan's session / event discount (the mentor still gets the full payout).
 // Records a `payments` row and returns the payment_session_id for Cashfree's checkout.
 import { cashfree, cashfreeKeys, cashfreeMode, corsHeaders, json, serviceClient } from "../_shared/payments.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
@@ -65,12 +66,22 @@ Deno.serve(async (req) => {
       if (!body.offering_id || !body.scheduled_at) return json({ error: "offering_id and scheduled_at are required" }, 400);
       const { data, error } = await admin.rpc("prepare_paid_session", { _user_id: userId, _offering_id: body.offering_id, _scheduled_at: body.scheduled_at });
       if (error) return json({ error: error.message, code: error.code }, error.code === "23P01" ? 409 : 400);
-      const offer = (data as { mentor_id: string; title: string; duration_minutes: number; price: number }[])[0];
+      const offer = (data as { mentor_id: string; title: string; duration_minutes: number; price: number; mentor_payout: number }[])[0];
       listPrice = Number(offer.price);
       discount = Number(member?.session_discount ?? 0);
       referenceId = body.offering_id;
+      // The price, length and mentor payout are fixed now (tier pricing grid), so later grid edits never change
+      // this booking: complete_paid_session() records exactly this payout.
       details = {
-        booking: { offering_id: body.offering_id, scheduled_at: body.scheduled_at, notes: (body.notes ?? "").slice(0, 2000), program_id: body.program_id ?? null, mentor_id: offer.mentor_id },
+        booking: {
+          offering_id: body.offering_id,
+          scheduled_at: body.scheduled_at,
+          duration_minutes: offer.duration_minutes,
+          notes: (body.notes ?? "").slice(0, 2000),
+          program_id: body.program_id ?? null,
+          mentor_id: offer.mentor_id,
+        },
+        mentor_payout: Number(offer.mentor_payout),
       };
       hold = { mentorId: offer.mentor_id, scheduledAt: body.scheduled_at, duration: offer.duration_minutes };
       note = `Mentorle session: ${offer.title}`.slice(0, 200);
