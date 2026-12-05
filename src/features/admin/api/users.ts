@@ -10,7 +10,7 @@ export type AdminUserRow = {
   role: AppRole;
   created_at: string;
   is_disabled: boolean;
-  mentor_profiles: { is_active: boolean }[] | null;
+  mentor_profiles: { is_active: boolean; tier?: string }[] | null;
 };
 
 export type RoleFilter = AppRole | "all";
@@ -82,6 +82,23 @@ export async function fetchAdminUsers({
         ? [u.mentor_profiles]
         : [],
   }));
+
+  // Tiers in a separate query, so the list still loads on a database without the tier pricing migration
+  // (20261204120000); then mentors just show no tier badge.
+  const mentorIds = rows.filter((r) => r.role === "mentor").map((r) => r.id);
+  if (mentorIds.length > 0) {
+    const { data: tiers, error: tierError } = await supabase
+      .from("mentor_profiles")
+      .select("user_id, tier")
+      .in("user_id", mentorIds);
+    if (!tierError) {
+      const byUser = new Map((tiers ?? []).map((t) => [t.user_id, t.tier]));
+      for (const row of rows) {
+        const tier = byUser.get(row.id);
+        if (tier && row.mentor_profiles?.[0]) row.mentor_profiles[0] = { ...row.mentor_profiles[0], tier };
+      }
+    }
+  }
 
   return { rows, total: count ?? 0 };
 }

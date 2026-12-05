@@ -1,7 +1,10 @@
 import { formatISTDate } from "@/lib/datetime";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchTiers } from "@/lib/tierPricing";
 import AppLayout from "@/components/AppLayout";
 import FeaturedMentorsSettings from "@/components/admin/FeaturedMentorsSettings";
+import MentorTierSelect from "@/components/admin/MentorTierSelect";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +72,8 @@ const AdminUsers = () => {
     search,
   };
   const { data, isLoading, isFetching } = useAdminUsers(queryParams);
+  const { data: tiers = [] } = useQuery({ queryKey: ["mentor-tiers"], queryFn: fetchTiers, staleTime: 5 * 60_000 });
+  const tierName = (key?: string) => tiers.find((t) => t.key === key)?.name ?? null;
   const toggleMutation = useToggleMentorActive(queryParams);
   const createMutation = useCreateUser();
   const disableMutation = useSetUserDisabled();
@@ -302,7 +307,12 @@ const AdminUsers = () => {
                         <TableCell className="font-medium">{u.full_name}</TableCell>
                         <TableCell className="text-muted-foreground">{u.email}</TableCell>
                         <TableCell>
-                          <Badge variant={roleBadgeVariant(u.role)}>{u.role}</Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={roleBadgeVariant(u.role)}>{u.role}</Badge>
+                            {u.role === "mentor" && tierName(mp?.tier) && (
+                              <Badge variant="outline" title="Mentor tier">{tierName(mp?.tier)}</Badge>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell>
                           {u.is_disabled ? (
@@ -798,6 +808,10 @@ const UserDetailsDialogContent = ({ userId, role }: { userId: string; role: AppR
                 <div>
                   <span className="text-xs text-muted-foreground block">Timezone</span>
                   <span>{profile.timezone || "—"}</span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block mb-1">Tier (sets session prices and payouts)</span>
+                  <MentorTierSelect mentorId={userId} tier={profile.tier} />
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground block">Public Status</span>
