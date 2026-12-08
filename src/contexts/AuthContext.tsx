@@ -3,6 +3,7 @@ import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { calculateCompleteness } from "@/features/mentor-profile/utils/completeness";
+import { markMenteeBlocked } from "@/lib/menteeSite";
 
 type AppRole = Database["public"]["Enums"]["app_role"];
 
@@ -43,7 +44,9 @@ const AUTH_CACHE_KEY = "app:lastAuth";
 const readCache = (): CachedAuth | null => {
   try {
     const raw = localStorage.getItem(AUTH_CACHE_KEY);
-    return raw ? (JSON.parse(raw) as CachedAuth) : null;
+    const cached = raw ? (JSON.parse(raw) as CachedAuth) : null;
+    // Mentees use mentorle.in: never render the app from a cached mentee profile.
+    return cached?.profile?.role === "mentee" ? null : cached;
   } catch {
     return null;
   }
@@ -93,6 +96,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setMentorActive(false);
           writeCache(null);
           lastFetchedFor.current = null;
+          await supabase.auth.signOut();
+        }
+        return;
+      }
+
+      // Mentees use mentorle.in, not the platform: sign them out (except while resetting a password, so the
+      // reset can finish) and let the login page point them there.
+      if (profileData.role === "mentee") {
+        if (window.location.pathname !== "/reset-password" && window.location.pathname !== "/forgot-password") {
+          setProfile(null);
+          setMentorActive(false);
+          writeCache(null);
+          lastFetchedFor.current = null;
+          markMenteeBlocked();
           await supabase.auth.signOut();
         }
         return;
