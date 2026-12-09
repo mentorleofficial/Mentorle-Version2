@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { MENTEE_SITE_URL, takeMenteeBlocked } from "@/lib/menteeSite";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -20,6 +22,13 @@ const Login = () => {
   const redirectTo = searchParams.get("redirect") || "/dashboard";
 
   const safeRedirect = redirectTo.startsWith("/") ? redirectTo : "/dashboard";
+  // Set when a mentee account signed in (here, by SSO or from a saved session) and was signed out.
+  const [menteeBlocked, setMenteeBlocked] = useState(() => takeMenteeBlocked());
+
+  // The sign-out can land after this page has mounted (e.g. RoleGuard sent them here first).
+  useEffect(() => {
+    if (!session && takeMenteeBlocked()) setMenteeBlocked(true);
+  }, [session]);
 
   // Only redirect once we have BOTH a session AND a resolved profile.
   // If we have a session but no profile (e.g. RLS 403 or missing users row),
@@ -33,12 +42,21 @@ const Login = () => {
     setIsLoading(true);
     try {
       await signIn(email, password);
+      // Mentee accounts are signed out by AuthContext; stay here and point them to mentorle.in.
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: row } = user ? await supabase.from("users").select("role").eq("id", user.id).maybeSingle() : { data: null };
+      if (row?.role === "mentee") {
+        takeMenteeBlocked();
+        setMenteeBlocked(true);
+        setPassword("");
+        return;
+      }
       navigate(safeRedirect);
-    } catch (error: any) {
+    } catch (error) {
       toast({
         variant: "destructive",
         title: "Login failed",
-        description: error.message || "Invalid credentials",
+        description: (error as Error).message || "Invalid credentials",
       });
     } finally {
       setIsLoading(false);
@@ -67,6 +85,17 @@ const Login = () => {
           <CardDescription>Sign in to continue guiding learner journeys.</CardDescription>
         </CardHeader>
         <CardContent>
+          {menteeBlocked && (
+            <div role="alert" className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+              <p className="font-medium">This is a mentee account.</p>
+              <p className="mt-1 text-muted-foreground">
+                Mentees book sessions, events and books on mentorle.in. This platform is for mentors and admins.
+              </p>
+              <Button asChild size="sm" className="mt-3 w-full">
+                <a href={`${MENTEE_SITE_URL}/login`}>Log in on mentorle.in</a>
+              </Button>
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -103,9 +132,9 @@ const Login = () => {
             </Button>
           </form>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            New here?{" "}
-            <a href="/signup" className="font-medium text-primary hover:underline">
-              Create an account
+            Looking for a mentor?{" "}
+            <a href={MENTEE_SITE_URL} className="font-medium text-primary hover:underline">
+              Go to mentorle.in
             </a>
           </p>
           <p className="mt-1 text-center text-sm text-muted-foreground">

@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { SESSION_LENGTHS, fetchMyPayouts, formatRupees } from "@/lib/tierPricing";
 import {
   Plus,
   Edit2,
@@ -60,6 +61,7 @@ export interface MentorshipOffering {
   duration_minutes: number;
   status: string;
   plus_eligible: boolean;
+  is_free: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -88,7 +90,7 @@ const MentorOfferings = () => {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [duration, setDuration] = useState("30");
-  const [price, setPrice] = useState("0");
+  const [isFree, setIsFree] = useState(false);
   const [status, setStatus] = useState("draft");
   const [category, setCategory] = useState("General Mentorship");
   const [plusEligible, setPlusEligible] = useState(false);
@@ -107,9 +109,24 @@ const MentorOfferings = () => {
     },
   });
 
+  // Mentors don't set prices: a paid offering is priced from the admin grid for their tier and the length, and they
+  // see what they earn for each length (never the mentee price minus a cut).
+  const { data: payouts = [] } = useQuery({
+    queryKey: ["mentor", "session-payouts", user?.id],
+    enabled: !!user?.id,
+    queryFn: fetchMyPayouts,
+  });
+  const tierName = payouts[0]?.tier_name ?? null;
+  const payoutFor = (minutes: number) => payouts.find((p) => p.duration_minutes === minutes)?.mentor_payout ?? null;
+  const earningLabel = (o: Pick<MentorshipOffering, "is_free" | "duration_minutes">) => {
+    if (o.is_free) return "Free";
+    const payout = payoutFor(o.duration_minutes);
+    return payout === null ? "Paid" : `You earn ${formatRupees(payout)}`;
+  };
+
   const saveMutation = useMutation({
     mutationFn: async (
-      payload: Omit<MentorshipOffering, "id" | "mentor_id" | "created_at" | "updated_at"> & { id?: string }
+      payload: Omit<MentorshipOffering, "id" | "mentor_id" | "created_at" | "updated_at" | "price" | "currency"> & { id?: string }
     ) => {
       if (payload.id) {
         const { error } = await supabase
@@ -118,7 +135,7 @@ const MentorOfferings = () => {
             title: payload.title,
             description: payload.description,
             duration_minutes: payload.duration_minutes,
-            price: payload.price,
+            is_free: payload.is_free,
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
@@ -134,7 +151,7 @@ const MentorOfferings = () => {
             title: payload.title,
             description: payload.description,
             duration_minutes: payload.duration_minutes,
-            price: payload.price,
+            is_free: payload.is_free,
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
@@ -195,7 +212,7 @@ const MentorOfferings = () => {
     setTitle("");
     setDescription("");
     setDuration("30");
-    setPrice("0");
+    setIsFree(false);
     setStatus("draft");
     setCategory("General Mentorship");
     setPlusEligible(false);
@@ -206,7 +223,7 @@ const MentorOfferings = () => {
     setTitle(o.title);
     setDescription(o.description ?? "");
     setDuration(String(o.duration_minutes));
-    setPrice(String(o.price));
+    setIsFree(o.is_free);
     setStatus(o.status);
     setCategory(CATEGORIES.includes(o.category) ? o.category : "Other");
     setPlusEligible(o.plus_eligible ?? false);
@@ -224,11 +241,11 @@ const MentorOfferings = () => {
       title: title.trim(),
       description: description.trim() || null,
       duration_minutes: Number(duration),
-      price: Number(price),
+      is_free: isFree,
       status,
       category,
-      currency: "INR",
-      plus_eligible: plusEligible,
+      // Plan free sessions are paid by the plan's payout, so only paid offerings can be included.
+      plus_eligible: isFree ? false : plusEligible,
     });
   };
 
@@ -267,6 +284,15 @@ const MentorOfferings = () => {
             <p className="text-muted-foreground text-sm mt-1">
               Manage the mentorship sessions you offer. Mentees book sessions under these specific offerings.
             </p>
+            {tierName && (
+              <div className="text-sm mt-2">
+                <Badge variant="secondary" className="mr-2">{tierName} tier</Badge>
+                <span className="text-muted-foreground">
+                  Session prices are set by Mentorle for your tier. For paid sessions you earn{" "}
+                  {SESSION_LENGTHS.map((m) => `${formatRupees(payoutFor(m) ?? 0)} for ${m} min`).join(", ")}.
+                </span>
+              </div>
+            )}
           </div>
           <Button onClick={() => { resetForm(); setDialogOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" /> Add Offering
@@ -385,19 +411,17 @@ const MentorOfferings = () => {
                 {/* Card Content */}
                 <CardContent className="pt-0">
                   {/* Meta row: duration, price, category */}
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground py-3 border-t border-b mb-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground py-3 border-t border-b mb-4">
                     <div className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5" />
-                      <span className="font-medium text-foreground">{o.duration_minutes} min</span>
+                      <span className="font-medium text-foreground whitespace-nowrap">{o.duration_minutes} min</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Coins className="h-3.5 w-3.5" />
-                      <span className="font-semibold text-foreground">
-                        {o.price === 0 ? "Free" : `₹${o.price.toLocaleString("en-IN")}`}
-                      </span>
+                      <span className="font-semibold text-foreground whitespace-nowrap">{earningLabel(o)}</span>
                     </div>
-                    <div className="ml-auto">
-                      <span className="inline-flex items-center gap-1 text-xs bg-muted text-muted-foreground rounded-full px-2.5 py-0.5">
+                    <div className="ml-auto min-w-0">
+                      <span className="inline-flex max-w-full items-center gap-1 truncate text-xs bg-muted text-muted-foreground rounded-full px-2.5 py-0.5">
                         <Tag className="h-3 w-3" />
                         {o.category}
                       </span>
@@ -472,27 +496,29 @@ const MentorOfferings = () => {
                       <SelectValue placeholder="Select duration" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="15">15 minutes</SelectItem>
-                      <SelectItem value="30">30 minutes</SelectItem>
-                      <SelectItem value="45">45 minutes</SelectItem>
-                      <SelectItem value="60">60 minutes</SelectItem>
-                      <SelectItem value="90">90 minutes</SelectItem>
+                      {SESSION_LENGTHS.map((m) => (
+                        <SelectItem key={m} value={String(m)}>{m} minutes</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="price">Price (INR) *</Label>
-                  <Input
-                    id="price"
-                    type="number"
-                    min={0}
-                    placeholder="0"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    required
-                  />
+                  <span className="text-sm font-medium leading-none">You earn</span>
+                  <p className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-semibold" aria-live="polite">
+                    {earningLabel({ is_free: isFree, duration_minutes: Number(duration) })}
+                  </p>
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5 pr-3">
+                  <Label htmlFor="is-free">Free session</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Offer this session for free. Paid sessions are priced by Mentorle for your tier and length, and you're paid the amount shown.
+                  </p>
+                </div>
+                <Switch id="is-free" checked={isFree} onCheckedChange={setIsFree} />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -525,7 +551,7 @@ const MentorOfferings = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border p-3">
+              {!isFree && <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5 pr-3">
                   <Label htmlFor="plus-eligible">Available under Mentorle Plus</Label>
                   <p className="text-xs text-muted-foreground">
@@ -533,7 +559,7 @@ const MentorOfferings = () => {
                   </p>
                 </div>
                 <Switch id="plus-eligible" checked={plusEligible} onCheckedChange={setPlusEligible} />
-              </div>
+              </div>}
             </form>
 
             <DialogFooter className="shrink-0 pt-4 border-t">

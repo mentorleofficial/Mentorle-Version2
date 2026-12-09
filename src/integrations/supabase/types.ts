@@ -1161,6 +1161,7 @@ export type Database = {
           resume_url: string | null
           slug: string | null
           timezone: string
+          tier: string
           updated_at: string
           user_id: string
           years_experience: number | null
@@ -1190,6 +1191,7 @@ export type Database = {
           resume_url?: string | null
           slug?: string | null
           timezone?: string
+          tier?: string
           updated_at?: string
           user_id: string
           years_experience?: number | null
@@ -1219,6 +1221,7 @@ export type Database = {
           resume_url?: string | null
           slug?: string | null
           timezone?: string
+          tier?: string
           updated_at?: string
           user_id?: string
           years_experience?: number | null
@@ -1242,6 +1245,7 @@ export type Database = {
           description: string | null
           duration_minutes: number
           id: string
+          is_free: boolean
           mentor_id: string
           plus_eligible: boolean
           price: number
@@ -1256,6 +1260,7 @@ export type Database = {
           description?: string | null
           duration_minutes?: number
           id?: string
+          is_free?: boolean
           mentor_id: string
           plus_eligible?: boolean
           price?: number
@@ -1270,6 +1275,7 @@ export type Database = {
           description?: string | null
           duration_minutes?: number
           id?: string
+          is_free?: boolean
           mentor_id?: string
           plus_eligible?: boolean
           price?: number

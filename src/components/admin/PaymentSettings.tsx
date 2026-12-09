@@ -6,9 +6,10 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import PlansManager from "@/components/admin/PlansManager";
+import SessionPricingSettings from "@/components/admin/SessionPricingSettings";
 
-// Admin → Settings → Payments: the platform's fees, then the plans sold on mentorle.in's pricing page.
-// Member discounts are set per plan (PlansManager), not here.
+// Admin → Settings → Payments: fixed 1:1 session pricing by mentor tier, the platform's other fees, then the plans
+// sold on mentorle.in's pricing page. Member discounts are set per plan (PlansManager), not here.
 const PaymentSettings = () => {
   const { toast } = useToast();
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -44,19 +45,21 @@ const PaymentSettings = () => {
 
   return (
     <div className="space-y-6">
+      <SessionPricingSettings />
+
       <Card>
         <CardHeader>
           <CardTitle>Fees &amp; payouts</CardTitle>
-          <CardDescription>How much the platform keeps and mentors earn. Applies to new bookings.</CardDescription>
+          <CardDescription>For paid group events and plan free sessions. Paid 1:1 sessions use the session pricing above. Applies to new bookings.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="fee-commission">Commission on paid 1:1 sessions and events (%)</Label>
+              <Label htmlFor="fee-commission">Commission on paid events (%)</Label>
               <Input id="fee-commission" type="number" min={0} max={100} value={commission} onChange={(e) => setCommission(e.target.value)} />
               <p className="text-xs text-muted-foreground">
-                Mentor earns the full price minus this. E.g. 25 → mentor keeps 75%. Member discounts come out of the platform's share, so keep each plan's
-                discount at or below this.
+                The mentor who runs the event earns the ticket price minus this. E.g. 25 → mentor keeps 75%. Member discounts come out of the
+                platform's share.
               </p>
             </div>
             <div className="space-y-2">
