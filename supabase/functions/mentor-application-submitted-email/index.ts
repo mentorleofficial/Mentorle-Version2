@@ -109,8 +109,10 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const full_name: string = String(body?.full_name ?? "").trim();
-    const email: string = String(body?.email ?? "").trim();
+    const full_name: string = String(body?.full_name ?? "").trim().slice(0, 120);
+    // Always the applicant's own address (they're signed in when they apply), never one from the request, so this
+    // can't be used to send Mentorle-branded mail to anyone else.
+    const email: string = (u.user.email ?? "").trim();
 
     if (!full_name || !email) {
       return new Response(JSON.stringify({ error: "full_name and email are required" }), {

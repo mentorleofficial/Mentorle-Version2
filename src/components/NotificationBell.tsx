@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -123,7 +124,6 @@ const TYPE_STYLES: Record<string, NotifStyle> = {
 };
 
 const NOTIF_ROUTES: Record<string, string> = {
-  action_item_assigned: "/mentee/tasks",
   speaker_request: "/admin/speaker-requests",
   contact_message: "/admin/messages",
   book_order: "/admin/book-orders",
@@ -140,12 +140,31 @@ function getStyle(type: string): NotifStyle {
   return TYPE_STYLES[type] ?? DEFAULT_STYLE;
 }
 
+// Newest notifications shown in the menu; the badge counts every unread one.
+const LIST_LIMIT = 50;
+
 const NotificationBell = () => {
   const { user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const queryClient = useQueryClient();
+  const queryKey = ["notifications", user?.id];
+  // Cached across pages for the app's default minute (every page mounts its own layout); the realtime channel below
+  // refreshes it on any change.
+  const { data } = useQuery({
+    queryKey,
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const [list, unread] = await Promise.all([
+        supabase.from("notifications").select("*").eq("user_id", user!.id).order("created_at", { ascending: false }).limit(LIST_LIMIT),
+        supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", user!.id).eq("read", false),
+      ]);
+      if (list.error) throw list.error;
+      return { notifications: (list.data ?? []) as Notification[], unreadCount: unread.count ?? 0 };
+    },
+  });
+  const notifications = data?.notifications ?? [];
+  const unreadCount = data?.unreadCount ?? 0;
 
   const handleClickNotification = async (n: Notification) => {
     const route = NOTIF_ROUTES[n.type];
@@ -158,27 +177,12 @@ const NotificationBell = () => {
     if (route) navigate(route);
   };
 
-  const fetchNotifications = useCallback(async () => {
-    if (!user?.id) return;
-    try {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setNotifications(data || []);
-      setUnreadCount(data?.filter((n) => !n.read).length || 0);
-    } catch (e: any) {
-      console.error("Error loading notifications:", e);
-    }
-  }, [user?.id]);
+  const fetchNotifications = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["notifications", user?.id] });
+  }, [queryClient, user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;
-
-    fetchNotifications();
 
     const channel = supabase
       .channel(`public:notifications:user_id=eq.${user.id}`)

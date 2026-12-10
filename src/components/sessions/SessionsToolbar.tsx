@@ -12,17 +12,9 @@ import type { SessionStatus } from "@/features/mentor-sessions/useMentorSessions
 
 export type SortMode = "soonest" | "latest";
 
-export interface ProgramOption {
-  id: string;
-  name: string;
-}
-
 interface Props {
   search: string;
   onSearchChange: (v: string) => void;
-  programOptions: ProgramOption[];
-  programFilter: string; // "all" | id
-  onProgramFilterChange: (v: string) => void;
   showStatusFilter?: boolean;
   statusFilter?: SessionStatus | "all";
   onStatusFilterChange?: (v: SessionStatus | "all") => void;
@@ -36,9 +28,6 @@ interface Props {
 export default function SessionsToolbar({
   search,
   onSearchChange,
-  programOptions,
-  programFilter,
-  onProgramFilterChange,
   showStatusFilter,
   statusFilter,
   onStatusFilterChange,
@@ -59,22 +48,6 @@ export default function SessionsToolbar({
           className="pl-8"
         />
       </div>
-
-      {programOptions.length > 0 && (
-        <Select value={programFilter} onValueChange={onProgramFilterChange}>
-          <SelectTrigger className="w-full sm:w-44">
-            <SelectValue placeholder="All programs" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All programs</SelectItem>
-            {programOptions.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
 
       {showStatusFilter && statusFilter && onStatusFilterChange && (
         <Select

@@ -129,6 +129,14 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const deny = (status: number, error: string) =>
+      new Response(JSON.stringify({ error }), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+    // Only the session's mentor (who marks it completed) or an admin may send these, so nobody can mail people
+    // about sessions that aren't theirs.
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: caller } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+    if (!caller?.user) return deny(401, "Unauthorized");
 
     // 1. Fetch session and user details
     const { data: session, error: fetchErr } = await admin
@@ -137,6 +145,7 @@ Deno.serve(async (req) => {
         id,
         title,
         status,
+        mentor_id,
         mentor:users!sessions_mentor_id_fkey(email, full_name),
         mentee:users!sessions_mentee_id_fkey(email, full_name)
       `)
@@ -149,6 +158,12 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    if (session.mentor_id !== caller.user.id) {
+      const { data: isAdmin } = await admin.rpc("has_role", { _user_id: caller.user.id, _role: "admin" });
+      if (!isAdmin) return deny(403, "Forbidden");
+    }
+    if (session.status !== "completed") return deny(409, "Session isn't completed");
 
     // 2. Fetch platform branding details
     const { data: branding } = await admin
@@ -168,15 +183,17 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Build URL pointing to: https://<site-url>/session/<id>/feedback
+    // Mentors rate on the platform; mentees rate on mentorle.in, where ?rate= opens this session's rating.
     const feedbackUrl = `${siteUrl.replace(/\/$/, "")}/session/${session_id}/feedback`;
+    const menteeSite = (Deno.env.get("MENTEE_SITE_URL") ?? "https://mentorle.in").replace(/\/$/, "");
+    const menteeFeedbackUrl = `${menteeSite}/sessions?rate=${encodeURIComponent(session_id)}`;
 
     const menteeHtml = buildEmailHtml({
       appName,
       recipientName: mentee.full_name,
       otherPartyName: mentor.full_name,
       sessionTitle: session.title,
-      feedbackUrl,
+      feedbackUrl: menteeFeedbackUrl,
       role: "mentee",
     });
 

@@ -3,16 +3,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FolderKanban, Award, AlertCircle, Star } from "lucide-react";
+import { Award, AlertCircle, Star } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import MentorProfileCompletionModal from "@/features/mentor-profile/components/MentorProfileCompletionModal";
 import { Link } from "react-router-dom";
 import InactiveMentorBanner from "@/components/InactiveMentorBanner";
-import { useMyPrograms } from "@/features/programs/hooks/useMyPrograms";
 import { useMentorBadges } from "@/features/badges/api";
 import BadgeChip from "@/components/badges/BadgeChip";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import ProgramBadge from "@/components/programs/ProgramBadge";
 import { useMentorDashboardData } from "@/features/mentor-dashboard/useMentorDashboardData";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +31,6 @@ const MentorDashboard = () => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, isLoading } = useMentorDashboardData(user?.id);
-  const { data: programs = [] } = useMyPrograms();
   const { data: badges = [] } = useMentorBadges(user?.id);
 
   const [dismissedSessionId, setDismissedSessionId] = useState<string | null>(null);
@@ -221,25 +218,6 @@ const MentorDashboard = () => {
       </div>
 
       <MyMenteesPanel sessions={data.sessions} />
-
-      {programs.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FolderKanban className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">My Programs ({programs.length})</CardTitle>
-            </div>
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/mentor/programs">View all</Link>
-            </Button>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {programs.slice(0, 6).map((p) => (
-              <ProgramBadge key={p.id} name={p.name} color={p.color} to={`/mentor/programs/${p.slug}`} />
-            ))}
-          </CardContent>
-        </Card>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <RecentFeedbackPanel feedback={data.feedback} />

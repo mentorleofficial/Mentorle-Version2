@@ -158,7 +158,10 @@ Deno.serve(async (req) => {
       if (mode === "invite") {
         const { data: branding } = await admin
           .from("branding").select("*").limit(1).maybeSingle();
-        const appUrl = getAppUrl(req, branding);
+        // Mentees use mentorle.in, so their invite sets the password there; mentors and admins set it here.
+        const appUrl = role === "mentee"
+          ? (Deno.env.get("MENTEE_SITE_URL") ?? "https://mentorle.in")
+          : getAppUrl(req, branding);
         const redirectUrl = appUrl.endsWith("/")
           ? `${appUrl}reset-password`
           : `${appUrl}/reset-password`;

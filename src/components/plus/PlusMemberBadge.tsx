@@ -1,11 +1,8 @@
-import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface PlusMemberBadgeProps {
   className?: string;
-  /** When true, wraps in a link to /mentee/plus */
-  linkToPlus?: boolean;
   label?: string;
 }
 
@@ -21,15 +18,6 @@ const Chip = ({ className, label = "Plus" }: { className?: string; label?: strin
   </span>
 );
 
-const PlusMemberBadge = ({ className, linkToPlus = false, label = "Plus" }: PlusMemberBadgeProps) => {
-  if (linkToPlus) {
-    return (
-      <Link to="/mentee/plus" className="inline-flex hover:opacity-90 transition-opacity" title="Mentorle Plus">
-        <Chip className={className} label={label} />
-      </Link>
-    );
-  }
-  return <Chip className={className} label={label} />;
-};
+const PlusMemberBadge = ({ className, label = "Plus" }: PlusMemberBadgeProps) => <Chip className={className} label={label} />;
 
 export default PlusMemberBadge;

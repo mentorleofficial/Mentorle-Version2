@@ -17,14 +17,14 @@ vi.mock("react-router-dom", async () => {
 });
 
 // Mock Auth
-const testUser = { id: "test-mentee-id", email: "mentee@example.com" };
-const testProfile = { id: "test-mentee-id", role: "mentee", full_name: "Test Mentee" };
+const testUser = { id: "test-mentor-id", email: "mentor@example.com" };
+const testProfile = { id: "test-mentor-id", role: "mentor", full_name: "Test Mentor" };
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     user: testUser,
     profile: testProfile,
-    role: "mentee",
+    role: "mentor",
   }),
 }));
 
@@ -92,163 +92,38 @@ vi.mock("@/integrations/supabase/client", () => {
   };
 });
 
-describe("SessionFeedback - Mentee survey flow", () => {
+describe("SessionFeedback - mentor rating", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("should render step 1 and allow progressing through all 5 survey steps", async () => {
-    const mockInsert = vi.fn().mockResolvedValue({ error: null });
-    vi.spyOn(supabase, "from").mockImplementation((table: string) => {
-      if (table === "sessions") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => {
-                return {
-                  data: {
-                    id: "test-session-id",
-                    scheduled_at: "2026-06-16T12:00:00Z",
-                    mentor_id: "test-mentor-id",
-                    mentee_id: "test-mentee-id",
-                    mentor: { full_name: "Test Mentor" },
-                    mentee: { full_name: "Test Mentee" },
-                  },
-                  error: null,
-                };
-              },
-            }),
-          }),
-        } as any;
-      }
-      if (table === "feedback") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => {
-                    return { data: null, error: null };
-                  },
-                }),
-              }),
-            }),
-          }),
-          insert: mockInsert,
-        } as any;
-      }
-      return {} as any;
+  it("lets the session's mentor rate the mentee and returns to their sessions", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = supabase.from as unknown as ReturnType<typeof vi.fn>;
+    const original = from.getMockImplementation() as (table: string) => Record<string, unknown>;
+    from.mockImplementation((table: string) => {
+      const value = original(table);
+      return table === "feedback" ? { ...value, insert } : value;
     });
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <SessionFeedback />
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    // Wait for the loader to finish and component to load
-    await waitFor(() => {
-      expect(screen.getByText("Expectation Fulfillment")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Rate your session with Test Mentee")).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: "Submit Feedback" });
+    expect(submit).toBeDisabled();
 
-    // Check Question 1 question text
-    expect(screen.getByText("Did the mentorship program help you achieve what you expected?")).toBeInTheDocument();
+    const stars = screen.getAllByRole("button").filter((b) => b !== submit);
+    fireEvent.click(stars[3]);
+    fireEvent.change(screen.getByPlaceholderText("How did the mentee engage?"), { target: { value: "Great" } });
+    fireEvent.click(submit);
 
-    // Verify option button
-    const fullyAchievedBtn = screen.getByText("Fully achieved");
-    expect(fullyAchievedBtn).toBeInTheDocument();
-
-    // The Next button should be disabled initially on step 1
-    const nextBtn = screen.getByText("Next");
-    expect(nextBtn).toBeDisabled();
-
-    // Click "Fully achieved" (maps to 5 stars)
-    fireEvent.click(fullyAchievedBtn);
-    expect(nextBtn).not.toBeDisabled();
-
-    // Advance to step 2: Guidance Quality
-    fireEvent.click(nextBtn);
-    await waitFor(() => {
-      expect(screen.getByText("Guidance Quality")).toBeInTheDocument();
-    });
-
-    // Rating stars are rendered as buttons (there are 5 stars)
-    const starButtons = screen.getAllByRole("button").filter(b => b.querySelector("svg"));
-    // Click on the 4th star (index 3)
-    fireEvent.click(starButtons[3]);
-
-    // Go to step 3: Engagement
-    const nextBtn2 = screen.getByText("Next");
-    fireEvent.click(nextBtn2);
-    await waitFor(() => {
-      expect(screen.getByText("Engagement")).toBeInTheDocument();
-    });
-
-    // Click on the 5th star (index 4)
-    const starButtonsStep3 = screen.getAllByRole("button").filter(b => b.querySelector("svg"));
-    fireEvent.click(starButtonsStep3[4]);
-
-    // Go to step 4: Practical Insights
-    const nextBtn3 = screen.getByText("Next");
-    fireEvent.click(nextBtn3);
-    await waitFor(() => {
-      expect(screen.getByText("Practical Insights")).toBeInTheDocument();
-    });
-
-    // Click on the 3rd star (index 2)
-    const starButtonsStep4 = screen.getAllByRole("button").filter(b => b.querySelector("svg"));
-    fireEvent.click(starButtonsStep4[2]);
-
-    // Go to step 5: Overall Value
-    const nextBtn4 = screen.getByText("Next");
-    fireEvent.click(nextBtn4);
-    await waitFor(() => {
-      expect(screen.getByText("Overall Value")).toBeInTheDocument();
-    });
-
-    // Click on the 5th star (index 4)
-    const starButtonsStep5 = screen.getAllByRole("button").filter(b => b.querySelector("svg"));
-    fireEvent.click(starButtonsStep5[4]);
-
-    // Go to step 6: Final Review
-    const nextBtn5 = screen.getByText("Next");
-    fireEvent.click(nextBtn5);
-    await waitFor(() => {
-      expect(screen.getByText("Final Review")).toBeInTheDocument();
-    });
-
-    // We gave:
-    // expectation: 5 (Fully achieved)
-    // guidance: 4
-    // engagement: 5
-    // insights: 3
-    // value: 5
-    // Sum = 22, Average = 22 / 5 = 4.4. Rounded average should be 4.
-    // Displayed average should be 4.4 / 5.0
-    expect(screen.getByText("4.4 / 5.0")).toBeInTheDocument();
-
-    // Type comment
-    const commentArea = screen.getByPlaceholderText(/Share your experience/i);
-    fireEvent.change(commentArea, { target: { value: "A wonderful session!" } });
-
-    // Submit survey
-    const submitBtn = screen.getByText("Submit");
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(mockInsert).toHaveBeenCalledTimes(1);
-    });
-
-    // Verify insert payload
-    const payload = mockInsert.mock.calls[0][0];
-    expect(payload).toHaveLength(1);
-    expect(payload[0].rating).toBe(4); // rounded average of 4.4 is 4
-    expect(payload[0].comment).toContain("A wonderful session!");
-    expect(payload[0].comment).toContain("Did the mentorship program help you achieve what you expected?: Fully achieved");
-    expect(payload[0].comment).toContain("Guidance quality: 4 / 5 stars");
-    expect(payload[0].comment).toContain("Engagement: 5 / 5 stars");
-    expect(payload[0].comment).toContain("Practical insights: 3 / 5 stars");
-    expect(payload[0].comment).toContain("Overall mentorship value: 5 / 5 stars");
-    expect(payload[0].audience).toBe("mentor");
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/mentor/sessions"));
+    expect(insert).toHaveBeenCalledWith([
+      { session_id: "test-session-id", submitted_by: "test-mentor-id", rating: 4, comment: "Great", audience: "mentee" },
+    ]);
   });
 });

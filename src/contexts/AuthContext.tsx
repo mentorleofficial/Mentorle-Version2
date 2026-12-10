@@ -248,18 +248,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    let logoutUrl: string | null = null;
-    try {
-      const { data: cfg } = await supabase
-        .from("jwt_config")
-        .select("enabled, logout_redirect_url")
-        .limit(1)
-        .maybeSingle();
-      if (cfg?.enabled && cfg.logout_redirect_url) logoutUrl = cfg.logout_redirect_url;
-    } catch {
-      /* noop */
-    }
-
     await supabase.auth.signOut();
     setProfile(null);
     setMentorActive(false);
@@ -267,8 +255,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsApproved(true);
     writeCache(null);
     lastFetchedFor.current = null;
-
-    if (logoutUrl) window.location.href = logoutUrl;
   };
 
   const refreshProfile = async () => {

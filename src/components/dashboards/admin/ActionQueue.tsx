@@ -1,13 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ClipboardCheck, UserX, FolderKanban, Palette } from "lucide-react";
-import type { AdminProgramLite } from "@/features/admin-dashboard/useAdminDashboardData";
+import { AlertTriangle, ClipboardCheck, UserX, Palette } from "lucide-react";
 
 interface Props {
   pendingApps: number;
   disabledUsers: number;
-  programs: AdminProgramLite[];
   branding: { app_name: string; logo_url: string | null } | null;
 }
 
@@ -43,8 +41,7 @@ const Row = ({
   </Link>
 );
 
-const ActionQueue = ({ pendingApps, disabledUsers, programs, branding }: Props) => {
-  const emptyPrograms = programs.filter((p) => p.mentees === 0 || p.mentors === 0).length;
+const ActionQueue = ({ pendingApps, disabledUsers, branding }: Props) => {
   const brandingMissing =
     !branding?.logo_url || branding.app_name === "Mentorship Platform";
 
@@ -67,13 +64,6 @@ const ActionQueue = ({ pendingApps, disabledUsers, programs, branding }: Props) 
           label="Disabled accounts"
           count={disabledUsers}
           to="/admin/users"
-        />
-        <Row
-          Icon={FolderKanban}
-          label="Programs missing mentors/mentees"
-          count={emptyPrograms}
-          to="/admin/programs"
-          tone="warn"
         />
         <Link
           to="/admin/settings"

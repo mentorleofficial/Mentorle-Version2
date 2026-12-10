@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { useStickyActionBar } from "@/contexts/StickyActionBarContext";
 import { useBookingDetail } from "@/features/mentor-bookings/useBookingDetail";
+import { useSessionEarning, inr, EARNING_STATUS_LABEL } from "@/features/payouts/usePayouts";
 import {
   useUpdateSessionStatus,
   useUpdateSessionDetails,
@@ -106,6 +107,7 @@ const BookingDetail = () => {
   const registerActionBar = useStickyActionBar();
 
   const { data: booking, isLoading, error } = useBookingDetail(sessionIdToLoad);
+  const { data: earning } = useSessionEarning(booking?.id);
   const updateStatus = useUpdateSessionStatus(user?.id);
   const updateDetails = useUpdateSessionDetails(user?.id);
   const { data: menteeIsPlus } = useMenteeIsPlusMember(booking?.mentee_id);
@@ -282,32 +284,23 @@ const BookingDetail = () => {
                     <p className="text-xs text-muted-foreground mb-0.5">Duration</p>
                     <p className="font-medium">{booking.duration_minutes} minutes</p>
                   </div>
-                  {booking.offering && (
-                    <div>
-                      <p className="text-xs text-muted-foreground mb-0.5">Price</p>
-                      <p className="font-medium">
-                        {booking.offering.price === 0
-                          ? "Free"
-                          : `${booking.offering.currency ?? "INR"} ${booking.offering.price}`}
-                      </p>
-                    </div>
-                  )}
+                  {/* Mentors see what they earn from the session, never the mentee's price. */}
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-0.5">Your earning</p>
+                    <p className="font-medium">
+                      {earning
+                        ? `${inr(earning.net)} · ${EARNING_STATUS_LABEL[earning.status] ?? earning.status}`
+                        : !booking.offering || !booking.offering.price
+                          ? "Free session"
+                          : "Shows once the payment is recorded"}
+                    </p>
+                  </div>
                 </div>
 
                 {booking.offering?.category && (
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Tag className="h-3.5 w-3.5" />
                     <span>{booking.offering.category}</span>
-                  </div>
-                )}
-
-                {booking.program && (
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: booking.program.color || "#888" }}
-                    />
-                    <span className="text-xs text-muted-foreground">{booking.program.name}</span>
                   </div>
                 )}
 

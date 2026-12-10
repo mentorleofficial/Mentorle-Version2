@@ -6,7 +6,6 @@ type SessionStatus = Database["public"]["Enums"]["session_status"];
 
 export interface AdminSessionFilters {
   status?: SessionStatus | "all";
-  programId?: string | null;
   from?: string | null; // ISO date
   to?: string | null;
   search?: string; // matches mentor or mentee full name
@@ -51,16 +50,6 @@ export const useAdminSessions = (filters: AdminSessionFilters) => {
       const { data, error } = await query;
       if (error) throw error;
       let rows = (data as any as AdminSessionRow[]) || [];
-
-      if (filters.programId) {
-        // Restrict to sessions where the mentor belongs to that program
-        const { data: pm } = await supabase
-          .from("program_mentors")
-          .select("mentor_id")
-          .eq("program_id", filters.programId);
-        const allowed = new Set((pm || []).map((p: any) => p.mentor_id));
-        rows = rows.filter((r) => allowed.has(r.mentor_id));
-      }
 
       if (filters.search && filters.search.trim()) {
         const q = filters.search.toLowerCase();

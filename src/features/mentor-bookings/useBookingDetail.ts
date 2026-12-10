@@ -17,10 +17,8 @@ export interface BookingDetailRow {
   mentee_id: string;
   mentor_id: string;
   offering_id: string | null;
-  program_id: string | null;
   mentee: { full_name: string; avatar_url: string | null; email: string } | null;
   offering: { id: string; title: string; price: number | null; currency: string | null; category: string | null } | null;
-  program: { id: string; name: string; color: string; slug: string } | null;
   feedback: {
     rating: number;
     comment: string | null;
@@ -42,7 +40,7 @@ export function useBookingDetail(bookingId?: string) {
       const { data, error } = await supabase
         .from("sessions")
         .select(
-          "id, scheduled_at, duration_minutes, status, title, topic, notes, mentee_notes, meeting_url, cancellation_reason, cancelled_at, mentee_id, mentor_id, offering_id, program_id, mentee:users!sessions_mentee_id_fkey(full_name, avatar_url, email), offering:mentorship_offerings(id, title, price, currency, category), program:programs(id, name, color, slug), feedback(rating, comment, audience, response, responded_at)"
+          "id, scheduled_at, duration_minutes, status, title, topic, notes, mentee_notes, meeting_url, cancellation_reason, cancelled_at, mentee_id, mentor_id, offering_id, mentee:users!sessions_mentee_id_fkey(full_name, avatar_url, email), offering:mentorship_offerings(id, title, price, currency, category), feedback(rating, comment, audience, response, responded_at)"
         )
         .eq("id", bookingId!)
         .maybeSingle();

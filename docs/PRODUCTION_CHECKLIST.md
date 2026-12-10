@@ -10,7 +10,6 @@ A living checklist for shipping Mentorle to production. Tick items as they're co
 - [x] `SUPABASE_SERVICE_ROLE_KEY` only in edge function secrets
 - [x] RLS enabled on all `public` tables (auto-enforced by `rls_auto_enable` event trigger)
 - [x] Roles stored in `user_roles` with `has_role()` security-definer function
-- [x] `validate-jwt-config` edge function verifies caller + admin role
 - [ ] Audit `approve-mentor-application` for the same auth pattern
 - [x] `mentor-resumes` bucket is private; `branding-assets` bucket has admin-only write RLS
 - [x] Security headers configured in `vercel.json` (HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, CSP)
@@ -83,4 +82,13 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] Supabase Auth dashboard: Site URL = prod domain
 - [ ] Supabase Auth dashboard: Redirect URLs include prod + `http://localhost:8080`
 - [x] OTP length = 8 (matches `config.toml`)
-- [ ] Decide whether to disable Supabase email signup (mentees enter via JWT)
+- [ ] Keep Supabase email signup on: mentees sign up on mentorle.in (email code) against this same project
+
+## 11. Mentor + admin only release (2026-12-08)
+
+- [ ] Apply migrations `20261208120000_mentor_event_commission`, `20261208130000_plan_sessions_grid_payout`, `20261208140000_withdrawals_only_through_request`
+- [ ] Deploy edge functions `send-feedback-request`, `admin-manage-user`, `mentor-application-submitted-email`
+- [ ] Delete the removed edge functions `jwt-exchange` and `validate-jwt-config` from the project
+- [ ] `MENTEE_SITE_URL` secret set (defaults to `https://mentorle.in`)
+- [ ] Supabase Auth Redirect URLs include `https://mentorle.in/reset-password` (mentee invites now land there)
+- [ ] Deploy mentorle.in with the `/sessions?rate=` link and invite-link support on `/reset-password`
