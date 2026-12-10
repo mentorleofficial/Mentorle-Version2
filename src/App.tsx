@@ -8,7 +8,6 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { StickyActionBarProvider } from "@/contexts/StickyActionBarContext";
 import RoleGuard from "@/components/RoleGuard";
-import MenteeOnboardingGuard from "@/components/MenteeOnboardingGuard";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import RouteFallback from "@/components/RouteFallback";
 import MenteeSiteRedirect from "@/components/MenteeSiteRedirect";
@@ -21,18 +20,11 @@ const AdminSettings = lazy(() => import("@/pages/AdminSettings"));
 const AdminAuditLogs = lazy(() => import("@/pages/AdminAuditLogs"));
 const AdminApplications = lazy(() => import("@/pages/AdminApplications"));
 const AdminOfferings = lazy(() => import("@/pages/AdminOfferings"));
-const AdminPrograms = lazy(() => import("@/pages/AdminPrograms"));
-const AdminProgramDetail = lazy(() => import("@/pages/AdminProgramDetail"));
 const AdminSessions = lazy(() => import("@/pages/AdminSessions"));
 const AdminFeedback = lazy(() => import("@/pages/AdminFeedback"));
 const AdminGeneralFeedback = lazy(() => import("@/pages/AdminGeneralFeedback"));
 const MentorMentees = lazy(() => import("@/pages/MentorMentees"));
-const MentorPrograms = lazy(() => import("@/pages/MentorPrograms"));
-const MentorProgramDetail = lazy(() => import("@/pages/MentorProgramDetail"));
-const MenteePrograms = lazy(() => import("@/pages/MenteePrograms"));
-const MenteeProgramDetail = lazy(() => import("@/pages/MenteeProgramDetail"));
 const MentorLanding = lazy(() => import("@/pages/MentorLanding"));
-const MentorDirectory = lazy(() => import("@/pages/MentorDirectory"));
 const MentorProfile = lazy(() => import("@/pages/MentorProfile"));
 const MentorOfferings = lazy(() => import("@/pages/MentorOfferings"));
 const OfferingBookings = lazy(() => import("@/pages/OfferingBookings"));
@@ -41,25 +33,14 @@ const MentorAvailability = lazy(() => import("@/pages/MentorAvailability"));
 const MentorSessions = lazy(() => import("@/pages/MentorSessions"));
 const MentorEvents = lazy(() => import("@/pages/MentorEvents"));
 const AdminEvents = lazy(() => import("@/pages/AdminEvents"));
-const MenteeEvents = lazy(() => import("@/pages/MenteeEvents"));
-const MenteeProfile = lazy(() => import("@/pages/MenteeProfile"));
-const MenteeOnboarding = lazy(() => import("@/pages/MenteeOnboarding"));
-const MenteeSessions = lazy(() => import("@/pages/MenteeSessions"));
-const BookSession = lazy(() => import("@/pages/BookSession"));
 const SessionFeedback = lazy(() => import("@/pages/SessionFeedback"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
-const JwtCallback = lazy(() => import("@/pages/JwtCallback"));
-const PublicMentorProfile = lazy(() => import("@/pages/PublicMentorProfile"));
-const LegacyPublicMentorRedirect = lazy(() => import("@/pages/LegacyPublicMentorRedirect"));
 const AccountPrivacy = lazy(() => import("@/pages/AccountPrivacy"));
 const AdminPrivacyRequests = lazy(() => import("@/pages/AdminPrivacyRequests"));
 const MentorLeaderboard = lazy(() => import("@/pages/MentorLeaderboard"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const PrivacyPolicy = lazy(() => import("@/pages/PrivacyPolicy"));
-const MenteeBookSession = lazy(() => import("@/pages/MenteeBookSession"));
-const MenteeTasks = lazy(() => import("@/pages/MenteeTasks"));
-const GoPlus = lazy(() => import("@/pages/GoPlus"));
 const AdminMemberships = lazy(() => import("@/pages/AdminMemberships"));
 const AdminEventMode = lazy(() => import("@/pages/AdminEventMode"));
 const AdminEventStage = lazy(() => import("@/pages/AdminEventStage"));
@@ -89,25 +70,13 @@ const App = () => (
                   <Route path="/" element={<Navigate to="/login" replace />} />
                   <Route path="/admin" element={<Navigate to="/admin/applications" replace />} />
                   <Route path="/mentor" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/mentee" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/become-a-mentor" element={<MentorLanding />} />
-                  <Route path="/signup" element={<MenteeSiteRedirect path="/signup" />} />
-                  <Route path="/mentors/:mentorId" element={<LegacyPublicMentorRedirect />} />
-                  <Route path="/auth/jwt/callback" element={<JwtCallback />} />
+                  <Route path="/dashboard" element={<RoleGuard allowedRoles={["admin", "mentor"]}><Dashboard /></RoleGuard>} />
                   <Route path="/admin/applications" element={<RoleGuard allowedRoles={["admin"]}><AdminApplications /></RoleGuard>} />
-                  <Route path="/admin/programs" element={<RoleGuard allowedRoles={["admin"]}><AdminPrograms /></RoleGuard>} />
-                  <Route path="/admin/programs/:slug" element={<RoleGuard allowedRoles={["admin"]}><AdminProgramDetail /></RoleGuard>} />
                   <Route path="/admin/events" element={<RoleGuard allowedRoles={["admin"]}><AdminEvents /></RoleGuard>} />
-                  <Route path="/mentor/mentees" element={<RoleGuard allowedRoles={["mentor"]}><MentorMentees /></RoleGuard>} />
-                  <Route path="/mentor/programs" element={<RoleGuard allowedRoles={["mentor"]}><MentorPrograms /></RoleGuard>} />
-                  <Route path="/mentor/programs/:slug" element={<RoleGuard allowedRoles={["mentor"]}><MentorProgramDetail /></RoleGuard>} />
-                  <Route path="/mentee/programs" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteePrograms /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/mentee/programs/:slug" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteeProgramDetail /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/mentee/events" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteeEvents /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/dashboard" element={<RoleGuard allowedRoles={["admin", "mentor", "mentee"]}><Dashboard /></RoleGuard>} />
                   <Route path="/admin/users" element={<RoleGuard allowedRoles={["admin"]}><AdminUsers /></RoleGuard>} />
                   <Route path="/admin/offerings" element={<RoleGuard allowedRoles={["admin"]}><AdminOfferings /></RoleGuard>} />
                   <Route path="/admin/settings" element={<RoleGuard allowedRoles={["admin"]}><AdminSettings /></RoleGuard>} />
@@ -126,8 +95,8 @@ const App = () => (
                   <Route path="/admin/general-feedback" element={<RoleGuard allowedRoles={["admin"]}><AdminGeneralFeedback /></RoleGuard>} />
                   <Route path="/admin/audit-logs" element={<RoleGuard allowedRoles={["admin"]}><AdminAuditLogs /></RoleGuard>} />
                   <Route path="/admin/privacy-requests" element={<RoleGuard allowedRoles={["admin"]}><AdminPrivacyRequests /></RoleGuard>} />
-                  <Route path="/account/privacy" element={<RoleGuard allowedRoles={["admin", "mentor", "mentee"]}><AccountPrivacy /></RoleGuard>} />
-                  <Route path="/mentors" element={<RoleGuard allowedRoles={["mentee", "admin"]}><MenteeOnboardingGuard><MentorDirectory /></MenteeOnboardingGuard></RoleGuard>} />
+                  <Route path="/account/privacy" element={<RoleGuard allowedRoles={["admin", "mentor"]}><AccountPrivacy /></RoleGuard>} />
+                  <Route path="/mentor/mentees" element={<RoleGuard allowedRoles={["mentor"]}><MentorMentees /></RoleGuard>} />
                   <Route path="/mentor/profile" element={<RoleGuard allowedRoles={["mentor"]}><MentorProfile /></RoleGuard>} />
                   <Route path="/mentor/offerings" element={<RoleGuard allowedRoles={["mentor"]}><MentorOfferings /></RoleGuard>} />
                   <Route path="/mentor/offerings/:offeringId/bookings" element={<RoleGuard allowedRoles={["mentor"]}><OfferingBookings /></RoleGuard>} />
@@ -138,19 +107,28 @@ const App = () => (
                   <Route path="/mentor/events" element={<RoleGuard allowedRoles={["mentor"]}><MentorEvents /></RoleGuard>} />
                   <Route path="/mentor/leaderboard" element={<RoleGuard allowedRoles={["mentor", "admin"]}><MentorLeaderboard /></RoleGuard>} />
                   <Route path="/mentor/earnings" element={<RoleGuard allowedRoles={["mentor"]}><MentorEarnings /></RoleGuard>} />
-                  {/* Public mentor profile — after static /mentor/* app routes so reserved paths win */}
-                  <Route path="/mentor/:slug" element={<PublicMentorProfile />} />
-                  <Route path="/onboarding/mentee" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboarding /></RoleGuard>} />
-                  <Route path="/mentee/profile" element={<RoleGuard allowedRoles={["mentee"]}><MenteeProfile /></RoleGuard>} />
-                  <Route path="/mentee/sessions" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteeSessions /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/book/:mentorId" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><BookSession /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/mentee/book" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteeBookSession /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/mentee/tasks" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><MenteeTasks /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/mentee/plus" element={<RoleGuard allowedRoles={["mentee"]}><MenteeOnboardingGuard><GoPlus /></MenteeOnboardingGuard></RoleGuard>} />
-                  <Route path="/session/:id/feedback" element={<RoleGuard allowedRoles={["mentor", "mentee"]}><SessionFeedback /></RoleGuard>} />
-                  <Route path="/feedback" element={<RoleGuard allowedRoles={["mentor", "mentee"]}><FeedbackInbox /></RoleGuard>} />
+                  <Route path="/session/:id/feedback" element={<RoleGuard allowedRoles={["mentor"]}><SessionFeedback /></RoleGuard>} />
+                  <Route path="/feedback" element={<RoleGuard allowedRoles={["mentor"]}><FeedbackInbox /></RoleGuard>} />
                   <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                   <Route path="/privacy-policy/:version" element={<RoleGuard allowedRoles={["admin"]}><PrivacyPolicy /></RoleGuard>} />
+
+                  {/* Moved to mentorle.in: the mentee side and public mentor profiles. Old links (emails, search
+                      results, shared profiles) land on the matching page there. Static /mentor/* routes above win
+                      over /mentor/:slug. */}
+                  <Route path="/signup" element={<MenteeSiteRedirect path="/signup" />} />
+                  <Route path="/mentor/:slug" element={<MenteeSiteRedirect path="/mentors/:slug" />} />
+                  <Route path="/mentors" element={<MenteeSiteRedirect path="/mentors" />} />
+                  <Route path="/mentors/:slug" element={<MenteeSiteRedirect path="/mentors/:slug" />} />
+                  <Route path="/book/:mentorId" element={<MenteeSiteRedirect path="/mentors" />} />
+                  <Route path="/mentee" element={<MenteeSiteRedirect path="/sessions" />} />
+                  <Route path="/mentee/sessions" element={<MenteeSiteRedirect path="/sessions" />} />
+                  <Route path="/mentee/book" element={<MenteeSiteRedirect path="/mentors" />} />
+                  <Route path="/mentee/tasks" element={<MenteeSiteRedirect path="/sessions" />} />
+                  <Route path="/mentee/profile" element={<MenteeSiteRedirect path="/account" />} />
+                  <Route path="/onboarding/mentee" element={<MenteeSiteRedirect path="/onboarding" />} />
+                  <Route path="/mentee/events" element={<MenteeSiteRedirect path="/events" />} />
+                  <Route path="/mentee/plus" element={<MenteeSiteRedirect path="/pricing" />} />
+                  <Route path="/mentee/*" element={<MenteeSiteRedirect path="/" />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>

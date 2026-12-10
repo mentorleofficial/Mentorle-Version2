@@ -6,7 +6,7 @@ import AppLayout from "@/components/AppLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MarkdownEditor } from "@/components/ui/markdown-editor";
+import { MarkdownEditor } from "@/components/ui/markdown-editor-lazy";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -555,7 +555,7 @@ const MentorOfferings = () => {
                 <div className="space-y-0.5 pr-3">
                   <Label htmlFor="plus-eligible">Available under Mentorle Plus</Label>
                   <p className="text-xs text-muted-foreground">
-                    Plus members can book this as one of their free monthly sessions — you're paid a % of the price.
+                    Plan members can book this as one of their free sessions. You're paid the same amount as for a paid booking.
                   </p>
                 </div>
                 <Switch id="plus-eligible" checked={plusEligible} onCheckedChange={setPlusEligible} />

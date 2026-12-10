@@ -70,3 +70,13 @@ export async function fetchMyPayouts(): Promise<MyPayout[]> {
   if (error) throw error;
   return ((data ?? []) as MyPayout[]).map((row) => ({ ...row, mentor_payout: Number(row.mentor_payout) }));
 }
+
+// Paid group events: the mentor sets the price, Mentorle keeps commission_percent of it and the mentor earns the
+// rest, also when a plan member registers free. Mentors and admins only.
+export type EventPayoutTerms = { commission_percent: number };
+export async function fetchEventPayoutTerms(): Promise<EventPayoutTerms | null> {
+  const { data, error } = await db.rpc("event_payout_terms");
+  if (error) throw error;
+  const row = (data as EventPayoutTerms[] | null)?.[0];
+  return row ? { commission_percent: Number(row.commission_percent) } : null;
+}

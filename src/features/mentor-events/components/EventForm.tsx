@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { MarkdownEditor } from "@/components/ui/markdown-editor";
+import { MarkdownEditor } from "@/components/ui/markdown-editor-lazy";
 import { Label } from "@/components/ui/label";
 import { 
   FileText, 
@@ -21,7 +21,10 @@ import {
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { useQuery } from "@tanstack/react-query";
 import SessionManager from "./SessionManager";
+import { fetchEventPayoutTerms } from "@/lib/tierPricing";
+import { inr } from "@/features/payouts/usePayouts";
 import type { EventProgram, EventSession } from "../api/events";
 import { EVENT_SLUG_MAX, EVENT_SLUG_PATTERN, isEventSlugAvailable, slugifyEventTitle } from "../api/events";
 
@@ -116,6 +119,7 @@ export default function EventForm({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [plusEligible, setPlusEligible] = useState(false);
+  const { data: payoutTerms } = useQuery({ queryKey: ["event-payout-terms"], queryFn: fetchEventPayoutTerms, staleTime: 5 * 60_000 });
 
   // Set when the chosen web address turns out to be taken (checked on submit).
   const [slugTakenError, setSlugTakenError] = useState<string | null>(null);
@@ -549,11 +553,17 @@ export default function EventForm({
                   className="mt-1.5"
                 />
                 <p className="text-xs text-muted-foreground mt-1">Leave 0 for a free event. Paid events require payment to register.</p>
+                {payoutTerms && Number(formData.price) > 0 && (
+                  <p className="text-xs font-medium mt-1">
+                    You earn {inr(Number(formData.price) - Math.round(Number(formData.price) * payoutTerms.commission_percent) / 100)} per paid registration
+                    (Mentorle keeps {payoutTerms.commission_percent}%).
+                  </p>
+                )}
               </div>
               <div className="flex items-center justify-between rounded-lg border bg-background p-3">
                 <div className="space-y-0.5 pr-3">
                   <Label>Available under Mentorle Plus</Label>
-                  <p className="text-xs text-muted-foreground">Plus members can register free using a monthly session — you're paid a % of the ticket price.</p>
+                  <p className="text-xs text-muted-foreground">Plus members can register free using a monthly session — you're paid the same as for a paid ticket.</p>
                 </div>
                 <Switch
                   checked={plusEligible}

@@ -9,7 +9,6 @@ import {
 } from "@/lib/datetime";
 import { relativeIST } from "@/lib/relativeTime";
 import SessionStatusDot from "./SessionStatusDot";
-import ProgramBadge from "@/components/programs/ProgramBadge";
 import type { SessionCardData } from "./SessionListCard";
 
 interface Props {
@@ -71,19 +70,6 @@ export default function SessionHeroCard({
               Next session
             </span>
             <SessionStatusDot status={data.status} />
-            {data.programs.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {data.programs.map((p) => (
-                  <ProgramBadge
-                    key={p.slug}
-                    name={p.name}
-                    color={p.color}
-                    to={`${data.programLinkBase}/${p.slug}`}
-                  />
-                ))}
-              </div>
-            )}
-
           </div>
 
           <div className="flex items-center gap-3">

@@ -14,7 +14,7 @@
 | Plus plans | **Admin-managed dynamic pricing**. Both **monthly and yearly** plans. **Auto-renew** supported. |
 | Plus free-session benefit | **2 free sessions per month**, shared pool across **offerings + events** — a mentor can flag either as Plus-eligible; the member picks any 2/month. |
 | Quota reset | On the member's **renewal (anchor) date**. Quota is **always monthly** — a yearly subscriber still gets **2 per month** (24/yr, capped 2 per monthly window), not 2 per year. |
-| Mentor payout — Plus-consumed | Mentor earns a **configurable % of their list price** for a Plus-consumed session/event (admin-set `plus_payout_percent`). |
+| Mentor payout — Plus-consumed | **Superseded 2026-12-08** (migration `20261208130000_plan_sessions_grid_payout`): a plan's free 1:1 session pays the **grid payout** for the mentor's tier and length; a free event registration pays the ticket price minus the event commission. `plus_payout_percent` is no longer read. |
 | Mentor payout — paid 1:1 | Since 2026-12-04 (migration `20261204120000_mentor_tier_pricing`): fixed prices by **mentor tier × session length**, each with a fixed mentor payout (Settings → Payments → Session pricing). The payout is saved on the order at checkout. `commission_percent` now applies to paid events only. |
 | Withdrawals | Earnings accrue to a ledger → mentor requests withdrawal → admin receives request → admin **pays manually** to the mentor's stored payout address and records a reference. |
 | Currency | **INR** only for v1. |

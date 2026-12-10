@@ -55,6 +55,7 @@ import AvatarUploader from "@/features/mentor-profile/components/AvatarUploader"
 import { calculateCompleteness } from "@/features/mentor-profile/utils/completeness";
 import ProfileCompletionChecklist from "@/features/mentor-profile/components/ProfileCompletionChecklist";
 import { useStickyActionBar } from "@/contexts/StickyActionBarContext";
+import { mentorProfileUrl } from "@/lib/menteeSite";
 
 const SECTIONS = [
   { id: "about", label: "About", icon: User },
@@ -354,7 +355,7 @@ const MentorProfile = () => {
                 <div className="flex flex-wrap gap-2">
                   {(data as any)?.slug && (
                     <p className="w-full text-xs text-muted-foreground font-mono break-all">
-                      Public URL: {window.location.origin}/mentor/{(data as any).slug}
+                      Public URL: {mentorProfileUrl((data as any).slug)}
                       {!data.is_active && " (not live yet — mentees can't open this until admin activates you)"}
                     </p>
                   )}
@@ -366,7 +367,7 @@ const MentorProfile = () => {
                     size="sm"
                     onClick={async () => {
                       const handle = (data as any)?.slug || userId;
-                      const url = `${window.location.origin}/mentor/${handle}`;
+                      const url = mentorProfileUrl(handle);
                       await navigator.clipboard.writeText(url);
                       toast({ title: "Link copied", description: "Your public profile URL is on your clipboard." });
                     }}
@@ -378,7 +379,7 @@ const MentorProfile = () => {
                     size="sm"
                     onClick={async () => {
                       const handle = (data as any)?.slug || userId;
-                      const url = `${window.location.origin}/mentor/${handle}`;
+                      const url = mentorProfileUrl(handle);
                       const caption = `Excited to share my mentor profile on ${document.title.split(" ")[0] || "Mentorle"}! 🚀\n\nIf you'd like guidance, let's connect.\n\nCheck out my profile: ${url}`;
                       try {
                         await navigator.clipboard.writeText(caption);

@@ -41,6 +41,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { handleError } from "@/lib/handleError";
 import { getResumeSignedUrl } from "@/features/mentor-profile/api/mentorProfile";
 import { formatTimeWindow } from "@/features/mentee-onboarding/profileOptions";
+import { mentorProfileUrl } from "@/lib/menteeSite";
 
 const PAGE_SIZE = 25;
 
@@ -825,7 +826,7 @@ const UserDetailsDialogContent = ({ userId, role }: { userId: string; role: AppR
                   <div className="md:col-span-2">
                     <span className="text-xs text-muted-foreground block">Public Profile</span>
                     <a
-                      href={`/mentor/${profile.slug}`}
+                      href={mentorProfileUrl(profile.slug)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-primary hover:underline break-all"

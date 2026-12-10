@@ -26,6 +26,7 @@ import {
   earningsKey,
   withdrawalsKey,
   payoutAccountKey,
+  inr,
 } from "@/features/payouts/usePayouts";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -34,13 +35,6 @@ const SOURCE_LABEL: Record<string, string> = {
   paid_event: "Paid event",
   plus_event: "Plus event",
   adjustment: "Adjustment",
-};
-
-// Whole rupees without decimals (₹500); otherwise always two places (₹3,773.70, not ₹3,773.7).
-const inr = (n: number) => {
-  const value = Math.abs(Number(n));
-  const paise = value % 1 !== 0;
-  return `${Number(n) < 0 ? "−" : ""}₹${value.toLocaleString("en-IN", { minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: 2 })}`;
 };
 
 const EARN_PER_PAGE = 10;

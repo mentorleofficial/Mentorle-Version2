@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,22 +18,18 @@ import {
   Calendar,
   BookOpen,
   LogOut,
-  GraduationCap,
-  FolderKanban,
   UsersRound,
   Star,
-  Shield,
   ShieldCheck,
   Trophy,
   ExternalLink,
   Tag,
   CalendarDays,
-  CalendarPlus,
-  ListTodo,
   MessageCircle,
   Sparkles,
   Wallet,
   Coins,
+  type LucideIcon,
 } from "lucide-react";
 import {
   Sidebar,
@@ -49,9 +45,10 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useOpenActionItemsCount } from "@/features/action-items/useActionItems";
-import { usePlusQuota } from "@/features/plus/usePlus";
 
+
+// `href`: an outside page, opened in a new tab.
+type NavItem = { title: string; icon: LucideIcon; path: string; badge?: number; href?: string };
 const AppSidebar = () => {
   const { profile, signOut, isApproved } = useAuth();
   const branding = useBranding();
@@ -69,11 +66,10 @@ const AppSidebar = () => {
       .then(({ count }) => setPendingApps(count || 0));
   }, [role, location.pathname]);
 
-  const adminItems = [
+  const adminItems: NavItem[] = [
     { title: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
     { title: "Users", icon: Users, path: "/admin/users" },
     { title: "Applications", icon: ClipboardCheck, path: "/admin/applications", badge: pendingApps },
-    { title: "Programs", icon: FolderKanban, path: "/admin/programs" },
     { title: "Mentorship Listings", icon: Tag, path: "/admin/offerings" },
     { title: "Sessions", icon: BookOpen, path: "/admin/sessions" },
     { title: "Memberships", icon: Sparkles, path: "/admin/memberships" },
@@ -93,13 +89,12 @@ const AppSidebar = () => {
     { title: "Audit Logs", icon: ClipboardList, path: "/admin/audit-logs" },
   ];
 
-  const mentorItems = [
+  const mentorItems: NavItem[] = [
     { title: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
     { title: "My Profile", icon: User, path: "/mentor/profile" },
     { title: "Offerings", icon: Tag, path: "/mentor/offerings" },
     { title: "Availability", icon: Calendar, path: "/mentor/availability" },
     { title: "Events", icon: CalendarDays, path: "/mentor/events" },
-    { title: "Programs", icon: FolderKanban, path: "/mentor/programs" },
     { title: "My Mentees", icon: UsersRound, path: "/mentor/mentees" },
     { title: "Bookings", icon: BookOpen, path: "/mentor/sessions" },
     { title: "Earnings", icon: Wallet, path: "/mentor/earnings" },
@@ -112,34 +107,7 @@ const AppSidebar = () => {
       : []),
   ];
 
-  const { data: openTasksCount = 0 } = useOpenActionItemsCount(profile?.id, "mentee");
-  const { data: plusQuota } = usePlusQuota(role === "mentee");
-
-  const menteeItems = [
-    { title: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
-    { title: "My Profile", icon: User, path: "/mentee/profile" },
-    { title: "Programs", icon: FolderKanban, path: "/mentee/programs" },
-    { title: "Events", icon: CalendarDays, path: "/mentee/events" },
-    { title: "Find Mentors", icon: GraduationCap, path: "/mentors" },
-    { title: "Book Session", icon: CalendarPlus, path: "/mentee/book" },
-    { title: "My Sessions", icon: BookOpen, path: "/mentee/sessions" },
-    {
-      title: "Mentorle Plus",
-      icon: Sparkles,
-      path: "/mentee/plus",
-      badge: plusQuota?.has_membership ? "Member" : undefined,
-    },
-    { title: "My Tasks", icon: ListTodo, path: "/mentee/tasks", badge: openTasksCount || undefined },
-    { title: "My Feedback", icon: MessageCircle, path: "/feedback" },
-    { title: "Privacy & My Data", icon: Shield, path: "/account/privacy" },
-  ];
-
-  const items =
-    role === "admin"
-      ? adminItems
-      : role === "mentor"
-        ? mentorItems
-        : menteeItems;
+  const items: NavItem[] = role === "admin" ? adminItems : role === "mentor" ? mentorItems : [];
   const initials = profile?.full_name?.split(" ").map((n) => n[0]).join("").toUpperCase() || "?";
 
   return (
@@ -164,37 +132,45 @@ const AppSidebar = () => {
           <SidebarGroupLabel className="text-xs uppercase tracking-wider">Navigation</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item: any) => {
+              {items.map((item) => {
                 const Icon = item.icon;
+                const content = (
+                  <>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="flex-1 truncate">{item.title}</span>
+                    {item.badge ? (
+                      <Badge
+                        variant="secondary"
+                        className="h-5 min-w-5 px-1.5 text-xs group-data-[collapsible=icon]:hidden"
+                      >
+                        {item.badge}
+                      </Badge>
+                    ) : null}
+                    {item.badge ? (
+                      <span
+                        aria-hidden
+                        className="hidden group-data-[collapsible=icon]:block absolute top-1 right-1 h-2 w-2 rounded-full bg-sidebar-primary ring-2 ring-sidebar"
+                      />
+                    ) : null}
+                  </>
+                );
                 return (
                   <SidebarMenuItem key={item.path}>
+                    {/* Real links, so items open in a new tab (Ctrl/Cmd-click, middle-click, right-click menu) like
+                        any web page; a plain click still switches pages inside the app. */}
                     <SidebarMenuButton
+                      asChild
                       isActive={location.pathname === item.path}
                       tooltip={
                         item.badge ? `${item.title} (${item.badge})` : item.title
                       }
-                      onClick={() => {
-                        if (item.href) window.open(item.href, "_blank", "noopener,noreferrer");
-                        else navigate(item.path);
-                      }}
                       className="gap-3 transition-all duration-200"
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="flex-1 truncate">{item.title}</span>
-                      {item.badge ? (
-                        <Badge
-                          variant="secondary"
-                          className="h-5 min-w-5 px-1.5 text-xs group-data-[collapsible=icon]:hidden"
-                        >
-                          {item.badge}
-                        </Badge>
-                      ) : null}
-                      {item.badge ? (
-                        <span
-                          aria-hidden
-                          className="hidden group-data-[collapsible=icon]:block absolute top-1 right-1 h-2 w-2 rounded-full bg-sidebar-primary ring-2 ring-sidebar"
-                        />
-                      ) : null}
+                      {item.href ? (
+                        <a href={item.href} target="_blank" rel="noopener noreferrer">{content}</a>
+                      ) : (
+                        <Link to={item.path}>{content}</Link>
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );

@@ -14,7 +14,6 @@ const PaymentSettings = () => {
   const { toast } = useToast();
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const [commission, setCommission] = useState<string | number>(20);
-  const [plusPayout, setPlusPayout] = useState<string | number>(50);
   const [savingFees, setSavingFees] = useState(false);
 
   useEffect(() => {
@@ -23,7 +22,6 @@ const PaymentSettings = () => {
       if (s) {
         setSettingsId(s.id);
         setCommission(s.commission_percent);
-        setPlusPayout(s.plus_payout_percent);
       }
     })();
   }, []);
@@ -35,12 +33,11 @@ const PaymentSettings = () => {
       .from("payment_settings")
       .update({
         commission_percent: Number(commission) || 0,
-        plus_payout_percent: Number(plusPayout) || 0,
         updated_at: new Date().toISOString(),
       })
       .eq("id", settingsId);
     setSavingFees(false);
-    toast(error ? { variant: "destructive", title: "Save failed", description: error.message } : { title: "Fees saved" });
+    toast(error ? { variant: "destructive", title: "Save failed", description: error.message } : { title: "Commission saved" });
   };
 
   return (
@@ -49,8 +46,11 @@ const PaymentSettings = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle>Fees &amp; payouts</CardTitle>
-          <CardDescription>For paid group events and plan free sessions. Paid 1:1 sessions use the session pricing above. Applies to new bookings.</CardDescription>
+          <CardTitle>Event commission</CardTitle>
+          <CardDescription>
+            For group events. 1:1 sessions use the session pricing above, and a plan's free session pays the mentor the same grid
+            payout as a paid booking. Applies to new bookings.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -58,19 +58,14 @@ const PaymentSettings = () => {
               <Label htmlFor="fee-commission">Commission on paid events (%)</Label>
               <Input id="fee-commission" type="number" min={0} max={100} value={commission} onChange={(e) => setCommission(e.target.value)} />
               <p className="text-xs text-muted-foreground">
-                The mentor who runs the event earns the ticket price minus this. E.g. 25 → mentor keeps 75%. Member discounts come out of the
-                platform's share.
+                The mentor who runs the event earns the ticket price minus this. E.g. 25 → mentor keeps 75%. Member discounts and plan
+                free registrations come out of the platform's share.
               </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="fee-payout">Free-session payout to mentor (%)</Label>
-              <Input id="fee-payout" type="number" min={0} max={100} value={plusPayout} onChange={(e) => setPlusPayout(e.target.value)} />
-              <p className="text-xs text-muted-foreground">When a member books with a plan's free session, the mentor earns this % of the list price.</p>
             </div>
           </div>
           <div className="flex justify-end">
             <Button onClick={saveFees} disabled={savingFees}>
-              {savingFees ? "Saving…" : "Save fees"}
+              {savingFees ? "Saving…" : "Save commission"}
             </Button>
           </div>
         </CardContent>

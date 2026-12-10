@@ -1,7 +1,7 @@
+import { lazy, Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminDashboardData } from "@/features/admin-dashboard/useAdminDashboardData";
 import KpiStrip from "./admin/KpiStrip";
-import GrowthChart from "./admin/GrowthChart";
 import ActionQueue from "./admin/ActionQueue";
 import WeekSchedule from "./admin/WeekSchedule";
 import PlatformHealth from "./admin/PlatformHealth";
@@ -9,6 +9,9 @@ import TopMentors from "./admin/TopMentors";
 import RecentFeedback from "./admin/RecentFeedback";
 import RecentSessions from "./admin/RecentSessions";
 import RecentAudit from "./admin/RecentAudit";
+
+// The chart library is the heaviest part of the dashboard; the numbers and queue show while it loads.
+const GrowthChart = lazy(() => import("./admin/GrowthChart"));
 
 const AdminDashboard = () => {
   const { data, isLoading } = useAdminDashboardData();
@@ -40,12 +43,13 @@ const AdminDashboard = () => {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <GrowthChart sessions={data.sessions30} users={data.users30} />
+          <Suspense fallback={<Skeleton className="h-full min-h-[18rem]" />}>
+            <GrowthChart sessions={data.sessions30} users={data.users30} />
+          </Suspense>
         </div>
         <ActionQueue
           pendingApps={data.counts.pendingApps}
           disabledUsers={data.counts.disabledUsers}
-          programs={data.programs}
           branding={data.branding}
         />
       </div>
@@ -55,7 +59,6 @@ const AdminDashboard = () => {
           <WeekSchedule sessions={data.sessions30 as any} />
         </div>
         <PlatformHealth
-          jwtEnabled={data.jwtEnabled}
           feedback60={data.feedback60}
           sessions30={data.sessions30}
         />

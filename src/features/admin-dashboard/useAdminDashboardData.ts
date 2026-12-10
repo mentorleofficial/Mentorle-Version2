@@ -34,14 +34,6 @@ export type AdminMentorLite = {
   avatar_url: string | null;
 };
 
-export type AdminProgramLite = {
-  id: string;
-  name: string;
-  slug: string;
-  mentors: number;
-  mentees: number;
-};
-
 export type AdminAuditRow = {
   id: string;
   action: string;
@@ -68,10 +60,8 @@ export type AdminDashData = {
   users30: AdminUserRow[];
   feedback60: AdminFeedbackRow[];
   recentFeedback: AdminFeedbackRow[];
-  programs: AdminProgramLite[];
   mentorsById: Record<string, AdminMentorLite>;
   branding: { app_name: string; logo_url: string | null } | null;
-  jwtEnabled: boolean;
   audit: AdminAuditRow[];
 };
 
@@ -99,9 +89,7 @@ export const useAdminDashboardData = () =>
         users30Res,
         fb60Res,
         recentFbRes,
-        programsRes,
         brandingRes,
-        jwtRes,
         auditRes,
       ] = await Promise.all([
         supabase.from("users").select("id", { count: "exact", head: true }),
@@ -135,11 +123,7 @@ export const useAdminDashboardData = () =>
           .eq("audience", "mentor")
           .order("created_at", { ascending: false })
           .limit(5),
-        supabase
-          .from("programs")
-          .select("id, name, slug, program_mentors(count), program_mentees(count)"),
         supabase.from("branding").select("app_name, logo_url").limit(1).maybeSingle(),
-        supabase.from("jwt_config").select("enabled").limit(1).maybeSingle(),
         supabase
           .from("audit_logs")
           .select("id, action, entity_type, created_at, user_id")
@@ -204,18 +188,6 @@ export const useAdminDashboardData = () =>
         actor_name: r.user_id ? actorMap[r.user_id] ?? null : null,
       }));
 
-      const programs: AdminProgramLite[] = (
-        (programsRes.data as
-          | { id: string; name: string; slug: string; program_mentors: { count: number }[]; program_mentees: { count: number }[] }[]
-          | null) ?? []
-      ).map((p) => ({
-        id: p.id,
-        name: p.name,
-        slug: p.slug,
-        mentors: p.program_mentors?.[0]?.count ?? 0,
-        mentees: p.program_mentees?.[0]?.count ?? 0,
-      }));
-
       return {
         counts: {
           users: usersCount.count ?? 0,
@@ -230,10 +202,8 @@ export const useAdminDashboardData = () =>
         users30: (users30Res.data as AdminUserRow[] | null) ?? [],
         feedback60: (fb60Res.data as AdminFeedbackRow[] | null) ?? [],
         recentFeedback: (recentFbRes.data as AdminFeedbackRow[] | null) ?? [],
-        programs,
         mentorsById,
         branding: brandingRes.data as { app_name: string; logo_url: string | null } | null,
-        jwtEnabled: !!(jwtRes.data as { enabled: boolean } | null)?.enabled,
         audit,
       };
     },

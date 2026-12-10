@@ -44,12 +44,8 @@ import SessionHeroCard from "@/components/sessions/SessionHeroCard";
 import SessionListCard, {
   type OverflowAction,
   type SessionCardData,
-  type ProgramTag,
 } from "@/components/sessions/SessionListCard";
-import SessionsToolbar, {
-  type SortMode,
-  type ProgramOption,
-} from "@/components/sessions/SessionsToolbar";
+import SessionsToolbar, { type SortMode } from "@/components/sessions/SessionsToolbar";
 import SessionSectionHeader from "@/components/sessions/SessionSectionHeader";
 import SessionCardSkeleton from "@/components/sessions/SessionCardSkeleton";
 import { upcomingGroup, monthYearIST } from "@/lib/relativeTime";
@@ -61,10 +57,6 @@ import {
   type MentorSessionRow,
   type SessionStatus,
 } from "@/features/mentor-sessions/useMentorSessions";
-import {
-  useMentorMentees,
-  selectMenteeProgramMap,
-} from "@/features/mentor-mentees/useMentorMentees";
 import { MenteeDetailsDialog } from "@/features/mentor-mentees/components/MenteeDetailsDialog";
 
 const cleanComment = (comment: string | null) => {
@@ -80,11 +72,7 @@ const cleanComment = (comment: string | null) => {
   return comment;
 };
 
-function toCardData(
-  s: MentorSessionRow,
-  programs: SessionCardData["programs"],
-  bookedProgram?: ProgramTag | null
-): SessionCardData {
+function toCardData(s: MentorSessionRow): SessionCardData {
   return {
     id: s.id,
     counterpartyName: s.mentee?.full_name || "Unknown mentee",
@@ -94,8 +82,6 @@ function toCardData(
     scheduledAt: s.scheduled_at,
     durationMinutes: s.duration_minutes,
     status: s.status,
-    programs,
-    programLinkBase: "/mentor/programs",
     meetingUrl: s.meeting_url,
     notes: s.notes,
     menteeNotes: s.mentee_notes,
@@ -120,9 +106,6 @@ function toCardData(
         responded_at: f.responded_at ?? null,
       };
     })(),
-    bookedProgram: bookedProgram ?? (s.program
-      ? { name: s.program.name, color: s.program.color, slug: s.program.slug }
-      : null),
   };
 }
 
@@ -155,49 +138,8 @@ const MentorSessions = () => {
   };
 
   const { data: sessions = [], isLoading } = useMentorSessions(user?.id);
-  console.log("DEBUG: Mentor Sessions fetch:", sessions);
   const sessionIds = useMemo(() => sessions.map((s) => s.id), [sessions]);
   const { data: ratedSessionIds } = useMentorRatedSessions(user?.id, sessionIds);
-  const { data: menteeRows = [] } = useMentorMentees(user?.id);
-  const menteePrograms = useMemo(() => selectMenteeProgramMap(menteeRows), [menteeRows]);
-
-  // Direct-booking rows carry no program, so they take no part in program grouping.
-  const programRows = useMemo(() => menteeRows.filter((r) => r.program), [menteeRows]);
-
-  // Build program options from mentee program list (deduped)
-  const programOptions: ProgramOption[] = useMemo(() => {
-    const map = new Map<string, { id: string; name: string }>();
-    programRows.forEach((r) => {
-      if (!map.has(r.program.id)) {
-        map.set(r.program.id, { id: r.program.id, name: r.program.name });
-      }
-    });
-    return Array.from(map.values());
-  }, [programRows]);
-
-  // Map mentee_id -> program ids (for filtering)
-  const menteeProgramIds = useMemo(() => {
-    const map: Record<string, Set<string>> = {};
-    programRows.forEach((r) => {
-      (map[r.mentee.id] ||= new Set()).add(r.program.id);
-    });
-    return map;
-  }, [programRows]);
-
-  // Cards need program tag id too; rebuild map with ids
-  const menteeProgramsWithId = useMemo(() => {
-    const map: Record<string, { id: string; name: string; color: string; slug: string }[]> = {};
-    programRows.forEach((r) => {
-      (map[r.mentee.id] ||= []).push({
-        id: r.program.id,
-        name: r.program.name,
-        color: r.program.color,
-        slug: r.program.slug,
-      });
-    });
-    return map;
-  }, [programRows]);
-
   const updateStatus = useUpdateSessionStatus(user?.id);
   const updateDetails = useUpdateSessionDetails(user?.id);
 
@@ -212,7 +154,6 @@ const MentorSessions = () => {
 
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [search, setSearch] = useState("");
-  const [programFilter, setProgramFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<SessionStatus | "all">("all");
   const [sort, setSort] = useState<SortMode>("soonest");
 
@@ -255,10 +196,6 @@ const MentorSessions = () => {
   const filterFn = (rows: MentorSessionRow[]) => {
     const q = search.trim().toLowerCase();
     return rows.filter((s) => {
-      if (programFilter !== "all") {
-        const ids = menteeProgramIds[s.mentee_id];
-        if (!ids || !ids.has(programFilter)) return false;
-      }
       if (statusFilter !== "all" && s.status !== statusFilter) return false;
       if (q) {
         const hay = [s.mentee?.full_name, s.title, s.topic]
@@ -279,28 +216,15 @@ const MentorSessions = () => {
 
   const filteredUpcoming = useMemo(
     () => sortFn(filterFn(upcoming)),
-    [upcoming, search, programFilter, statusFilter, sort, menteeProgramIds]
+    [upcoming, search, statusFilter, sort]
   );
   const filteredPast = useMemo(
     () => sortFn(filterFn(past)),
-    [past, search, programFilter, statusFilter, sort, menteeProgramIds]
+    [past, search, statusFilter, sort]
   );
 
   const buildCardActions = (s: MentorSessionRow, isUpcoming: boolean) => {
-    const foundProg = s.program
-      ? { name: s.program.name, color: s.program.color, slug: s.program.slug }
-      : s.program_id
-      ? (menteeProgramsWithId[s.mentee_id] || []).find((p) => p.id === s.program_id)
-      : null;
-
-    const progs = foundProg
-      ? [{ name: foundProg.name, color: foundProg.color, slug: foundProg.slug }]
-      : (menteeProgramsWithId[s.mentee_id] || []).map((p) => ({
-          name: p.name,
-          color: p.color,
-          slug: p.slug,
-        }));
-    const data = toCardData(s, progs, foundProg);
+    const data = toCardData(s);
     const primary: React.ReactNode[] = [];
     const overflow: OverflowAction[] = [];
     let alert: React.ReactNode = null;
@@ -526,14 +450,7 @@ const MentorSessions = () => {
     </div>
   );
 
-  const heroProgs = nextSession
-    ? (menteeProgramsWithId[nextSession.mentee_id] || []).map((p) => ({
-      name: p.name,
-      color: p.color,
-      slug: p.slug,
-    }))
-    : [];
-  const heroData = nextSession ? toCardData(nextSession, heroProgs) : null;
+  const heroData = nextSession ? toCardData(nextSession) : null;
 
   const heroPrimary = nextSession && (
     <>
@@ -572,7 +489,7 @@ const MentorSessions = () => {
     </div>
   );
 
-  const hasFilters = !!search || programFilter !== "all" || statusFilter !== "all";
+  const hasFilters = !!search || statusFilter !== "all";
   const resultRows = tab === "upcoming" ? filteredUpcoming : filteredPast;
 
   return (
@@ -619,9 +536,6 @@ const MentorSessions = () => {
             <SessionsToolbar
               search={search}
               onSearchChange={setSearch}
-              programOptions={programOptions}
-              programFilter={programFilter}
-              onProgramFilterChange={setProgramFilter}
               showStatusFilter={tab === "past"}
               statusFilter={statusFilter}
               onStatusFilterChange={setStatusFilter}
@@ -631,7 +545,6 @@ const MentorSessions = () => {
               hasFilters={hasFilters}
               onClear={() => {
                 setSearch("");
-                setProgramFilter("all");
                 setStatusFilter("all");
               }}
             />

@@ -23,7 +23,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import RescheduleSessionDialog, { type RescheduleTarget } from "@/components/sessions/RescheduleSessionDialog";
 import { useAdminSessions, useAdminSessionStats, type AdminSessionFilters, type AdminSessionRow } from "@/features/admin/hooks/useAdminSessions";
-import { useQuery } from "@tanstack/react-query";
 import type { Database } from "@/integrations/supabase/types";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
@@ -55,28 +54,19 @@ const AdminSessions = () => {
   const qc = useQueryClient();
   const [status, setStatus] = useState<SessionStatus | "all">("all");
   const [range, setRange] = useState<keyof typeof dateRanges>("all");
-  const [programId, setProgramId] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<AdminSessionRow | null>(null);
   const [rescheduling, setRescheduling] = useState<RescheduleTarget | null>(null);
 
   const filters: AdminSessionFilters = useMemo(() => ({
     status,
-    programId: programId === "all" ? null : programId,
     from: dateRanges[range].from,
     to: dateRanges[range].to,
     search,
-  }), [status, range, programId, search]);
+  }), [status, range, search]);
 
   const { data: rows = [], isLoading } = useAdminSessions(filters);
   const { data: stats } = useAdminSessionStats();
-  const programsQuery = useQuery({
-    queryKey: ["all-programs"],
-    queryFn: async () => {
-      const { data } = await supabase.from("programs").select("id, name").order("name");
-      return data || [];
-    },
-  });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["admin-sessions"] });
@@ -169,15 +159,6 @@ const AdminSessions = () => {
               <SelectContent>
                 {Object.entries(dateRanges).map(([k, v]) => (
                   <SelectItem key={k} value={k}>{v.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={programId} onValueChange={setProgramId}>
-              <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Program" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All programs</SelectItem>
-                {(programsQuery.data || []).map((p: any) => (
-                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

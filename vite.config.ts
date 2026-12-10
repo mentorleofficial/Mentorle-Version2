@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -18,6 +18,35 @@ const payReturnRedirect = (): Plugin => ({
   },
 });
 
+// Warms up the connection to this build's Supabase project before the app's first request (index.html has a
+// %SUPABASE_ORIGIN% placeholder, so the hint can't point at an old project again).
+const supabasePreconnect = (url: string | undefined): Plugin => ({
+  name: "supabase-preconnect",
+  // "pre": before Vite reads the page's links (the raw placeholder isn't a valid URL).
+  transformIndexHtml: {
+    order: "pre",
+    handler(html) {
+      let origin = "";
+      try {
+        origin = url ? new URL(url).origin : "";
+      } catch {
+        /* no valid URL: drop the hints */
+      }
+      return origin
+        ? html.replace(/%SUPABASE_ORIGIN%/g, origin)
+        : html.replace(/^.*%SUPABASE_ORIGIN%.*\n/gm, "");
+    },
+  },
+});
+
+// Libraries change far less often than the app, so they get their own files: after a deploy, returning users
+// re-download only the app code (assets are cached for a year, vercel.json).
+const VENDOR_CHUNKS: Record<string, RegExp> = {
+  react: /node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|@remix-run\/router)\//,
+  supabase: /node_modules\/@supabase\//,
+  query: /node_modules\/@tanstack\//,
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -27,7 +56,12 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), payReturnRedirect(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [
+    react(),
+    payReturnRedirect(),
+    supabasePreconnect(loadEnv(mode, process.cwd(), "VITE_").VITE_SUPABASE_URL),
+    mode === "development" && componentTagger(),
+  ].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -37,5 +71,12 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: "es2020",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          for (const [name, pattern] of Object.entries(VENDOR_CHUNKS)) if (pattern.test(id.replace(/\\/g, "/"))) return name;
+        },
+      },
+    },
   },
 }));

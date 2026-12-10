@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, ShieldCheck, ShieldAlert, TrendingUp, TrendingDown } from "lucide-react";
+import { Activity, TrendingUp, TrendingDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type {
@@ -10,12 +10,11 @@ import type {
 const DAY = 86400000;
 
 interface Props {
-  jwtEnabled: boolean;
   feedback60: AdminFeedbackRow[];
   sessions30: AdminSessionRow[];
 }
 
-const PlatformHealth = ({ jwtEnabled, feedback60, sessions30 }: Props) => {
+const PlatformHealth = ({ feedback60, sessions30 }: Props) => {
   const now = Date.now();
   const cutoff30 = now - 30 * DAY;
   const cutoff60 = now - 60 * DAY;
@@ -43,24 +42,6 @@ const PlatformHealth = ({ jwtEnabled, feedback60, sessions30 }: Props) => {
         <CardTitle className="text-lg">Platform Health</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Link
-          to="/admin/settings"
-          className={cn(
-            "flex items-center justify-between rounded-md border bg-card/40 p-3 text-sm transition-colors",
-            "hover:border-primary/40 hover:bg-card"
-          )}
-        >
-          <div className="flex items-center gap-2">
-            {jwtEnabled ? (
-              <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            ) : (
-              <ShieldAlert className="h-4 w-4 text-amber-500" />
-            )}
-            <span>JWT mentee auth</span>
-          </div>
-          <span className="text-xs font-semibold">{jwtEnabled ? "Enabled" : "Disabled"}</span>
-        </Link>
-
         <Link
           to="/admin/feedback"
           className={cn(

@@ -26,14 +26,7 @@ import {
 } from "@/lib/datetime";
 import { relativeIST } from "@/lib/relativeTime";
 import SessionStatusDot from "./SessionStatusDot";
-import ProgramBadge from "@/components/programs/ProgramBadge";
 import type { SessionStatus } from "@/features/mentor-sessions/useMentorSessions";
-
-export interface ProgramTag {
-  name: string;
-  color: string;
-  slug: string;
-}
 
 export interface SessionCardData {
   id: string;
@@ -44,8 +37,6 @@ export interface SessionCardData {
   scheduledAt: string;
   durationMinutes: number;
   status: SessionStatus;
-  programs: ProgramTag[];
-  programLinkBase: string;
   meetingUrl: string;
   notes: string | null;
   menteeNotes: string;
@@ -57,7 +48,6 @@ export interface SessionCardData {
     response?: string | null;
     responded_at?: string | null;
   } | null;
-  bookedProgram?: ProgramTag | null;
 }
 
 export interface OverflowAction {
@@ -106,10 +96,8 @@ export default function SessionListCard({
     !!data.menteeNotes ||
     !!data.cancellationReason ||
     !!extraDetails ||
-    !!data.bookedProgram ||
     !!data.mentorFeedback ||
-    !!data.menteeFeedback ||
-    data.programs.length === 1;
+    !!data.menteeFeedback;
 
   const rel = isUpcoming ? relativeIST(data.scheduledAt) : null;
 
@@ -138,14 +126,6 @@ export default function SessionListCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-sm truncate">{data.counterpartyName}</span>
             <SessionStatusDot status={data.status} isUpcoming={isUpcoming} />
-            {data.programs.map((p) => (
-              <ProgramBadge
-                key={p.slug}
-                name={p.name}
-                color={p.color}
-                to={`${data.programLinkBase}/${p.slug}`}
-              />
-            ))}
           </div>
 
           <div className="text-sm">
@@ -231,19 +211,6 @@ export default function SessionListCard({
               </Button>
             </div>
           )} */}
-          {data.bookedProgram ? (
-            <div>
-              <span className="font-medium">Program:</span>{" "}
-              <span className="text-muted-foreground">{data.bookedProgram.name}</span>
-            </div>
-          ) : (
-            data.programs.length === 1 && (
-              <div>
-                <span className="font-medium">Program:</span>{" "}
-                <span className="text-muted-foreground">{data.programs[0].name}</span>
-              </div>
-            )
-          )}
           {data.menteeNotes && (
             <div>
               <span className="font-medium">Mentee notes:</span>{" "}
