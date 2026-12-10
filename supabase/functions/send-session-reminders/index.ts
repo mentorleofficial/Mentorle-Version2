@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
+import { dayLabel, layout, menteeSiteUrl, sendEmail } from "../_shared/email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -112,6 +113,62 @@ const sendBrevo = async (apiKey: string, args: {
   return res.json();
 };
 
+// Event days starting in 25–35 minutes (due_event_days()): every registered attendee gets a reminder with that
+// day's join link. Each day is claimed in event_day_reminders before sending, so it goes out once even if two
+// runs overlap; a multi-day event gets one reminder per day.
+type DueDay = {
+  event_id: string; slug: string; event_title: string; day_id: string; day_title: string | null;
+  day_number: number; day_count: number; starts_at: string; ends_at: string; meeting_link: string | null;
+};
+
+async function sendEventDayReminders(admin: SupabaseClient) {
+  const errors: unknown[] = [];
+  let sent = 0;
+  const { data: due, error } = await admin.rpc("due_event_days");
+  if (error) {
+    console.error("due_event_days failed", error);
+    return { days: 0, sent, errors: [error.message] };
+  }
+  for (const day of (due ?? []) as DueDay[]) {
+    const { error: claimError } = await admin.from("event_day_reminders").insert({ event_id: day.event_id, day_id: day.day_id });
+    if (claimError) continue; // another run took it (or it was already sent)
+
+    const { data: rows } = await admin.from("event_participants").select("user_id").eq("event_id", day.event_id);
+    const ids = [...new Set((rows ?? []).map((r: { user_id: string }) => r.user_id))];
+    const people: { email: string; full_name: string | null }[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await admin.from("users").select("email, full_name").in("id", ids.slice(i, i + 200)).eq("is_disabled", false);
+      people.push(...((data ?? []) as typeof people).filter((p) => p.email));
+    }
+
+    const multi = day.day_count > 1;
+    const title = String(day.event_title ?? "Your event").trim();
+    const eventUrl = `${menteeSiteUrl()}/events/${day.slug}`;
+    const heading = multi ? `Day ${day.day_number} of ${day.day_count} starts in 30 minutes` : "Starting in 30 minutes";
+    const dayName = multi ? `Day ${day.day_number} of ${day.day_count}${day.day_title ? ` · ${day.day_title}` : ""}` : day.day_title || title;
+    const subject = multi ? `Day ${day.day_number} of ${title} starts in 30 minutes` : `${title} starts in 30 minutes`;
+    const htmlFor = (name: string | null) =>
+      layout({
+        heading,
+        intro: `Hi ${escapeHtml(String(name ?? "").trim().split(/\s+/)[0] || "there")}, <strong>${escapeHtml(title)}</strong> ${
+          multi ? `continues today with day ${day.day_number} of ${day.day_count}.` : "starts soon."
+        }`,
+        body: `<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="padding:12px 16px;background:#f3f3f3;font-size:15px;">
+          <strong style="font-weight:600;">${escapeHtml(dayName)}</strong><br/>
+          <span style="font-size:14px;color:#686868;">${escapeHtml(dayLabel(day.starts_at, day.ends_at))}</span></td></tr></table>`,
+        cta: day.meeting_link ? { label: "Join now", url: day.meeting_link } : { label: "Open the event page", url: eventUrl },
+        footer: "You're getting this because you registered for an event on mentorle.in.",
+      });
+
+    // Ten at a time, so large events don't open hundreds of requests at once.
+    for (let i = 0; i < people.length; i += 10) {
+      const results = await Promise.allSettled(people.slice(i, i + 10).map((p) => sendEmail({ email: p.email, name: p.full_name }, subject, htmlFor(p.full_name))));
+      results.forEach((r) => (r.status === "fulfilled" ? sent++ : errors.push({ event_id: day.event_id, day_id: day.day_id, reason: String(r.reason) })));
+    }
+  }
+  return { days: (due ?? []).length, sent, errors };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -167,13 +224,6 @@ Deno.serve(async (req) => {
 
     const count = sessions?.length || 0;
     console.log(`Found ${count} sessions requiring reminders.`);
-
-    if (count === 0) {
-      return new Response(JSON.stringify({ success: true, message: "No reminders due" }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const errors: any[] = [];
     for (const session of sessions || []) {
@@ -236,7 +286,9 @@ Deno.serve(async (req) => {
       }
     }
 
-    return new Response(JSON.stringify({ success: errors.length === 0, count, errors }), {
+    const events = await sendEventDayReminders(admin);
+
+    return new Response(JSON.stringify({ success: errors.length === 0 && events.errors.length === 0, count, errors, events }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

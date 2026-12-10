@@ -92,3 +92,10 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] `MENTEE_SITE_URL` secret set (defaults to `https://mentorle.in`)
 - [ ] Supabase Auth Redirect URLs include `https://mentorle.in/reset-password` (mentee invites now land there)
 - [ ] Deploy mentorle.in with the `/sessions?rate=` link and invite-link support on `/reset-password`
+
+## 12. Multi-day events (2026-12-10)
+
+- [ ] Apply migration `20261210120000_multi_day_events` (event_days(), event_day_reminders, due_event_days(), confirmation_sent_at)
+- [ ] Deploy the new edge function `send-event-email` (verify_jwt = false; it checks the caller itself)
+- [ ] Redeploy `send-session-reminders` (now also sends a reminder before each event day) and the payment functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`) so paid event registrations get the registration email
+- [ ] Deploy mentorle.in (event schedules, per-day join links, event days in My sessions); it falls back to one day per event if the migration isn't applied yet
