@@ -99,3 +99,11 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] Deploy the new edge function `send-event-email` (verify_jwt = false; it checks the caller itself)
 - [ ] Redeploy `send-session-reminders` (now also sends a reminder before each event day) and the payment functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`) so paid event registrations get the registration email
 - [ ] Deploy mentorle.in (event schedules, per-day join links, event days in My sessions); it falls back to one day per event if the migration isn't applied yet
+
+## 13. Invite-only offerings (2026-12-10)
+
+- [ ] Apply migration `20261210130000_offering_invites` (offerings.visibility, offering_invites, invite functions, the booking guard, prepare_paid_session with the invite check)
+- [ ] Deploy the new edge function `send-invite-email` (verify_jwt = false; it checks the caller manages the offering)
+- [ ] Deploy the platform (Offerings: "Who can book", Invite mentees; Admin → Offerings shows an Invite only badge)
+- [ ] Deploy mentorle.in (`/invites`, the bell link and the My sessions banner)
+

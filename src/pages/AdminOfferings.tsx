@@ -37,6 +37,7 @@ export interface AdminOfferingRow {
   currency: string;
   duration_minutes: number;
   status: string;
+  visibility?: string;
   created_at: string;
   updated_at: string;
   mentor?: {
@@ -383,7 +384,10 @@ const AdminOfferings = () => {
                           {formatPrice(offering)}
                         </TableCell>
                         <TableCell>
-                          {getStatusBadge(offering.status)}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {getStatusBadge(offering.status)}
+                            {offering.visibility === "invite_only" && <Badge variant="outline">Invite only</Badge>}
+                          </div>
                         </TableCell>
                         <TableCell className="text-muted-foreground font-semibold">
                           {bookingsCount}

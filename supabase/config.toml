@@ -38,6 +38,10 @@ verify_jwt = false
 # Checks the caller itself (the registered attendee, or the payment code as the system).
 verify_jwt = false
 
+[functions.send-invite-email]
+# Checks the caller itself (the mentor who owns the offering, or an admin).
+verify_jwt = false
+
 [functions.mentor-application-decision-email]
 verify_jwt = false
 

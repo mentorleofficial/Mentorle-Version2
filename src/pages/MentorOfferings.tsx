@@ -33,7 +33,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import InviteMenteesDialog from "@/features/offering-invites/InviteMenteesDialog";
+import type { OfferingVisibility } from "@/features/offering-invites/api";
 import { SESSION_LENGTHS, fetchMyPayouts, formatRupees } from "@/lib/tierPricing";
 import {
   Plus,
@@ -48,7 +51,12 @@ import {
   Archive,
   MoreVertical,
   Users,
+  Lock,
+  UserPlus,
 } from "lucide-react";
+
+// visibility was added after the generated types (migration 20261210130000_offering_invites).
+const db = supabase as unknown as SupabaseClient;
 
 export interface MentorshipOffering {
   id: string;
@@ -62,6 +70,7 @@ export interface MentorshipOffering {
   status: string;
   plus_eligible: boolean;
   is_free: boolean;
+  visibility: OfferingVisibility;
   created_at: string;
   updated_at: string;
 }
@@ -94,6 +103,8 @@ const MentorOfferings = () => {
   const [status, setStatus] = useState("draft");
   const [category, setCategory] = useState("General Mentorship");
   const [plusEligible, setPlusEligible] = useState(false);
+  const [visibility, setVisibility] = useState<OfferingVisibility>("public");
+  const [inviteFor, setInviteFor] = useState<MentorshipOffering | null>(null);
 
   const { data: offerings = [], isLoading } = useQuery<MentorshipOffering[]>({
     queryKey: ["mentor", "offerings", user?.id],
@@ -129,7 +140,7 @@ const MentorOfferings = () => {
       payload: Omit<MentorshipOffering, "id" | "mentor_id" | "created_at" | "updated_at" | "price" | "currency"> & { id?: string }
     ) => {
       if (payload.id) {
-        const { error } = await supabase
+        const { error } = await db
           .from("mentorship_offerings")
           .update({
             title: payload.title,
@@ -139,12 +150,13 @@ const MentorOfferings = () => {
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
+            visibility: payload.visibility,
             updated_at: new Date().toISOString(),
           })
           .eq("id", payload.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase
+        const { error } = await db
           .from("mentorship_offerings")
           .insert({
             mentor_id: user!.id,
@@ -155,6 +167,7 @@ const MentorOfferings = () => {
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
+            visibility: payload.visibility,
           });
         if (error) throw error;
       }
@@ -216,6 +229,7 @@ const MentorOfferings = () => {
     setStatus("draft");
     setCategory("General Mentorship");
     setPlusEligible(false);
+    setVisibility("public");
   };
 
   const handleEdit = (o: MentorshipOffering) => {
@@ -227,6 +241,7 @@ const MentorOfferings = () => {
     setStatus(o.status);
     setCategory(CATEGORIES.includes(o.category) ? o.category : "Other");
     setPlusEligible(o.plus_eligible ?? false);
+    setVisibility(o.visibility === "invite_only" ? "invite_only" : "public");
     setDialogOpen(true);
   };
 
@@ -246,6 +261,7 @@ const MentorOfferings = () => {
       category,
       // Plan free sessions are paid by the plan's payout, so only paid offerings can be included.
       plus_eligible: isFree ? false : plusEligible,
+      visibility,
     });
   };
 
@@ -349,10 +365,15 @@ const MentorOfferings = () => {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          {/* Edit */}
-
-
-                          <DropdownMenuSeparator />
+                          {o.visibility === "invite_only" && (
+                            <>
+                              <DropdownMenuItem onClick={() => setInviteFor(o)}>
+                                <UserPlus className="h-4 w-4 mr-2" />
+                                Invite mentees
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
 
                           {/* Pause / Activate */}
                           {o.status === "active" ? (
@@ -420,6 +441,12 @@ const MentorOfferings = () => {
                       <Coins className="h-3.5 w-3.5" />
                       <span className="font-semibold text-foreground whitespace-nowrap">{earningLabel(o)}</span>
                     </div>
+                    {o.visibility === "invite_only" && (
+                      <div className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5" />
+                        <span className="font-medium text-foreground whitespace-nowrap">Invite only</span>
+                      </div>
+                    )}
                     <div className="ml-auto min-w-0">
                       <span className="inline-flex max-w-full items-center gap-1 truncate text-xs bg-muted text-muted-foreground rounded-full px-2.5 py-0.5">
                         <Tag className="h-3 w-3" />
@@ -448,6 +475,17 @@ const MentorOfferings = () => {
                       View bookings
                     </Button>
                   </div>
+                  {o.visibility === "invite_only" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2 w-full font-medium"
+                      onClick={() => setInviteFor(o)}
+                    >
+                      <UserPlus className="h-3.5 w-3.5 mr-2" />
+                      Invite mentees
+                    </Button>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -551,6 +589,24 @@ const MentorOfferings = () => {
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <Label htmlFor="visibility">Who can book</Label>
+                <Select value={visibility} onValueChange={(v) => setVisibility(v as OfferingVisibility)}>
+                  <SelectTrigger id="visibility">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public: anyone on your profile</SelectItem>
+                    <SelectItem value="invite_only">Invite only: mentees you invite</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {visibility === "invite_only"
+                    ? "Hidden from your public profile. After saving, use Invite mentees on the card to choose who can book it."
+                    : "Shown on your public profile on mentorle.in for any mentee to book."}
+                </p>
+              </div>
+
               {!isFree && <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5 pr-3">
                   <Label htmlFor="plus-eligible">Available under Mentorle Plus</Label>
@@ -576,6 +632,10 @@ const MentorOfferings = () => {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <InviteMenteesDialog
+          offering={inviteFor ? offerings.find((o) => o.id === inviteFor.id) ?? inviteFor : null}
+          onOpenChange={(open) => { if (!open) setInviteFor(null); }}
+        />
       </div>
     </AppLayout>
   );
