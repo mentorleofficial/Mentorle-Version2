@@ -1,8 +1,12 @@
-// Creates a Cashfree order for a one-time charge: a paid 1:1 session, a paid event, a plan pass (Pro Pass…) or a book.
+// Creates a Cashfree order for a one-time charge: a paid 1:1 session, a paid course, a paid event, a plan pass (Pro
+// Pass…) or a book.
 // Everything that decides the price is worked out here, never taken from the caller:
 //   session     prepare_paid_session() checks the mentee, the offering and that the time is an open slot, and
 //               gives the price (tier pricing grid), length and mentor payout; the slot is held for 15 minutes
 //               while they pay.
+//   course      prepare_paid_course() does the same for every chosen time (one per session, all within 90 days);
+//               the price is the course's (grid price × sessions) and the payout is per session. Every time is held.
+//               Members get their session discount; a plan's free sessions don't cover courses.
 //   event       the event's price; refused when full, past, or already registered.
 //   membership  the plan's price (one-time plans only); refused while a pass is active, except in its last
 //               30 days (then it extends the pass).
@@ -14,9 +18,10 @@ import { cashfree, cashfreeKeys, cashfreeMode, corsHeaders, json, serviceClient 
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
 interface Payload {
-  kind: "session" | "event" | "membership" | "order";
+  kind: "session" | "course" | "event" | "membership" | "order";
   offering_id?: string;
   scheduled_at?: string;
+  slots?: string[]; // course: one start time per session
   notes?: string;
   program_id?: string | null;
   event_id?: string;
@@ -59,7 +64,7 @@ Deno.serve(async (req) => {
     let discount = 0;
     let referenceId: string | null = null;
     let details: Record<string, unknown> = {};
-    let hold: { mentorId: string; scheduledAt: string; duration: number } | null = null;
+    let holds: { mentorId: string; scheduledAt: string; duration: number }[] = [];
     let note = "Mentorle";
 
     if (body.kind === "session") {
@@ -83,8 +88,30 @@ Deno.serve(async (req) => {
         },
         mentor_payout: Number(offer.mentor_payout),
       };
-      hold = { mentorId: offer.mentor_id, scheduledAt: body.scheduled_at, duration: offer.duration_minutes };
+      holds = [{ mentorId: offer.mentor_id, scheduledAt: body.scheduled_at, duration: offer.duration_minutes }];
       note = `Mentorle session: ${offer.title}`.slice(0, 200);
+    } else if (body.kind === "course") {
+      const slots = Array.isArray(body.slots) ? body.slots.filter((s): s is string => typeof s === "string").slice(0, 10) : [];
+      if (!body.offering_id || slots.length < 2) return json({ error: "offering_id and slots are required" }, 400);
+      const { data, error } = await admin.rpc("prepare_paid_course", { _user_id: userId, _offering_id: body.offering_id, _slots: slots });
+      if (error) return json({ error: error.message, code: error.code }, error.code === "23P01" ? 409 : 400);
+      const offer = (data as { mentor_id: string; title: string; duration_minutes: number; session_count: number; price: number; mentor_payout: number; slots: string[] }[])[0];
+      listPrice = Number(offer.price);
+      discount = Number(member?.session_discount ?? 0);
+      referenceId = body.offering_id;
+      // Price, length, times and the per-session payout are fixed now; complete_paid_course() books exactly these.
+      details = {
+        course: {
+          offering_id: body.offering_id,
+          duration_minutes: offer.duration_minutes,
+          slots: offer.slots,
+          notes: (body.notes ?? "").slice(0, 2000),
+          mentor_id: offer.mentor_id,
+        },
+        mentor_payout: Number(offer.mentor_payout),
+      };
+      holds = offer.slots.map((scheduledAt) => ({ mentorId: offer.mentor_id, scheduledAt, duration: offer.duration_minutes }));
+      note = `Mentorle course (${offer.session_count} sessions): ${offer.title}`.slice(0, 200);
     } else if (body.kind === "event") {
       if (!body.event_id) return json({ error: "event_id is required" }, 400);
       const { data: ev } = await admin
@@ -144,7 +171,7 @@ Deno.serve(async (req) => {
     if (payErr || !pay) return json({ error: "Couldn't start the payment" }, 500);
     if (body.kind === "order") await admin.from("orders").update({ payment_id: pay.id }).eq("id", referenceId);
 
-    if (hold) {
+    for (const hold of holds) {
       const { data: holdId, error: holdErr } = await admin.rpc("reserve_slot", {
         _mentor_id: hold.mentorId,
         _mentee_id: userId,
@@ -154,8 +181,9 @@ Deno.serve(async (req) => {
         _ttl_minutes: 15,
       });
       if (holdErr || !holdId) {
+        await admin.from("slot_holds").delete().eq("payment_id", pay.id);
         await admin.from("payments").update({ status: "failed" }).eq("id", pay.id);
-        return json({ error: "That time is no longer available. Please pick another.", code: "23P01" }, 409);
+        return json({ error: holds.length > 1 ? "One of those times is no longer available. Please pick another." : "That time is no longer available. Please pick another.", code: "23P01" }, 409);
       }
     }
 

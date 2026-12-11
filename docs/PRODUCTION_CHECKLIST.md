@@ -107,3 +107,12 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] Deploy the platform (Offerings: "Who can book", Invite mentees; Admin → Offerings shows an Invite only badge)
 - [ ] Deploy mentorle.in (`/invites`, the bell link and the My sessions banner)
 
+
+## 14. Courses and refunds (2026-12-10)
+
+- [ ] Apply migration `20261211120000_courses_and_refunds` (offerings.session_count, sessions.series_*, book_course, prepare/complete_paid_course, refund_requests and its triggers, list/claim/finish/decline functions). Apply it **before** deploying mentorle.in: the booking dialog reads `session_count`.
+- [ ] Deploy the new edge functions `send-course-email` (verify_jwt = false; it checks the caller itself) and `approve-refund` (admins only)
+- [ ] Redeploy `cashfree-create-order` (course orders, several slot holds) and the functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`) so paid courses are booked and emailed
+- [ ] Check that the Cashfree production keys can create refunds (Admin → Refunds → Refund calls `POST /orders/{order_id}/refunds`)
+- [ ] Deploy the platform (Offerings: Sessions select; Admin → Refunds with its sidebar badge; "Session x of y" on bookings)
+- [ ] Deploy mentorle.in (Featured programs on mentor profiles, the course picker, course chips in My sessions)

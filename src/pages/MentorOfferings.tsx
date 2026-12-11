@@ -71,6 +71,7 @@ export interface MentorshipOffering {
   plus_eligible: boolean;
   is_free: boolean;
   visibility: OfferingVisibility;
+  session_count: number; // 2+ = a course: the mentee books every session at once
   created_at: string;
   updated_at: string;
 }
@@ -104,6 +105,7 @@ const MentorOfferings = () => {
   const [category, setCategory] = useState("General Mentorship");
   const [plusEligible, setPlusEligible] = useState(false);
   const [visibility, setVisibility] = useState<OfferingVisibility>("public");
+  const [sessionCount, setSessionCount] = useState("1");
   const [inviteFor, setInviteFor] = useState<MentorshipOffering | null>(null);
 
   const { data: offerings = [], isLoading } = useQuery<MentorshipOffering[]>({
@@ -129,10 +131,12 @@ const MentorOfferings = () => {
   });
   const tierName = payouts[0]?.tier_name ?? null;
   const payoutFor = (minutes: number) => payouts.find((p) => p.duration_minutes === minutes)?.mentor_payout ?? null;
-  const earningLabel = (o: Pick<MentorshipOffering, "is_free" | "duration_minutes">) => {
+  const earningLabel = (o: Pick<MentorshipOffering, "is_free" | "duration_minutes" | "session_count">) => {
     if (o.is_free) return "Free";
     const payout = payoutFor(o.duration_minutes);
-    return payout === null ? "Paid" : `You earn ${formatRupees(payout)}`;
+    if (payout === null) return "Paid";
+    const count = o.session_count ?? 1;
+    return count > 1 ? `You earn ${formatRupees(payout)} a session (${formatRupees(payout * count)} in all)` : `You earn ${formatRupees(payout)}`;
   };
 
   const saveMutation = useMutation({
@@ -151,6 +155,7 @@ const MentorOfferings = () => {
             category: payload.category,
             plus_eligible: payload.plus_eligible,
             visibility: payload.visibility,
+            session_count: payload.session_count,
             updated_at: new Date().toISOString(),
           })
           .eq("id", payload.id);
@@ -168,6 +173,7 @@ const MentorOfferings = () => {
             category: payload.category,
             plus_eligible: payload.plus_eligible,
             visibility: payload.visibility,
+            session_count: payload.session_count,
           });
         if (error) throw error;
       }
@@ -230,6 +236,7 @@ const MentorOfferings = () => {
     setCategory("General Mentorship");
     setPlusEligible(false);
     setVisibility("public");
+    setSessionCount("1");
   };
 
   const handleEdit = (o: MentorshipOffering) => {
@@ -242,6 +249,7 @@ const MentorOfferings = () => {
     setCategory(CATEGORIES.includes(o.category) ? o.category : "Other");
     setPlusEligible(o.plus_eligible ?? false);
     setVisibility(o.visibility === "invite_only" ? "invite_only" : "public");
+    setSessionCount(String(o.session_count ?? 1));
     setDialogOpen(true);
   };
 
@@ -260,8 +268,10 @@ const MentorOfferings = () => {
       status,
       category,
       // Plan free sessions are paid by the plan's payout, so only paid offerings can be included.
-      plus_eligible: isFree ? false : plusEligible,
+      // Plan free sessions don't cover courses (the database enforces it too).
+      plus_eligible: isFree || Number(sessionCount) > 1 ? false : plusEligible,
       visibility,
+      session_count: Number(sessionCount),
     });
   };
 
@@ -435,7 +445,9 @@ const MentorOfferings = () => {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground py-3 border-t border-b mb-4">
                     <div className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5" />
-                      <span className="font-medium text-foreground whitespace-nowrap">{o.duration_minutes} min</span>
+                      <span className="font-medium text-foreground whitespace-nowrap">
+                        {(o.session_count ?? 1) > 1 ? `${o.session_count} × ${o.duration_minutes} min` : `${o.duration_minutes} min`}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Coins className="h-3.5 w-3.5" />
@@ -544,9 +556,31 @@ const MentorOfferings = () => {
                 <div className="space-y-1.5">
                   <span className="text-sm font-medium leading-none">You earn</span>
                   <p className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-semibold" aria-live="polite">
-                    {earningLabel({ is_free: isFree, duration_minutes: Number(duration) })}
+                    {earningLabel({ is_free: isFree, duration_minutes: Number(duration), session_count: 1 })}
                   </p>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="session-count">Sessions</Label>
+                <Select value={sessionCount} onValueChange={setSessionCount}>
+                  <SelectTrigger id="session-count">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 session</SelectItem>
+                    {Array.from({ length: 9 }, (_, i) => i + 2).map((n) => (
+                      <SelectItem key={n} value={String(n)}>{n} sessions (course)</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {Number(sessionCount) > 1
+                    ? `A course: the mentee picks a time for each of the ${sessionCount} sessions from your open slots (all within 90 days) and books them in one go.${
+                        isFree ? "" : ` They pay the session price × ${sessionCount}; you earn ${earningLabel({ is_free: false, duration_minutes: Number(duration), session_count: Number(sessionCount) }).replace("You earn ", "")}.`
+                      } Courses are shown as featured programs on your profile.`
+                    : "One session per booking."}
+                </p>
               </div>
 
               <div className="flex items-center justify-between rounded-lg border p-3">
@@ -607,7 +641,7 @@ const MentorOfferings = () => {
                 </p>
               </div>
 
-              {!isFree && <div className="flex items-center justify-between rounded-lg border p-3">
+              {!isFree && Number(sessionCount) === 1 && <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5 pr-3">
                   <Label htmlFor="plus-eligible">Available under Mentorle Plus</Label>
                   <p className="text-xs text-muted-foreground">

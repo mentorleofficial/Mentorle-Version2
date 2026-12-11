@@ -51,6 +51,7 @@ const AdminBookEditor = lazy(() => import("@/pages/AdminBookEditor"));
 const AdminBookOrders = lazy(() => import("@/pages/AdminBookOrders"));
 const MentorEarnings = lazy(() => import("@/pages/MentorEarnings"));
 const AdminWithdrawals = lazy(() => import("@/pages/AdminWithdrawals"));
+const AdminRefunds = lazy(() => import("@/pages/AdminRefunds"));
 const AdminMentorEarnings = lazy(() => import("@/pages/AdminMentorEarnings"));
 const FeedbackInbox = lazy(() => import("@/pages/FeedbackInbox"));
 
@@ -90,6 +91,7 @@ const App = () => (
                   <Route path="/admin/books/:id" element={<RoleGuard allowedRoles={["admin"]}><AdminBookEditor /></RoleGuard>} />
                   <Route path="/admin/book-orders" element={<RoleGuard allowedRoles={["admin"]}><AdminBookOrders /></RoleGuard>} />
                   <Route path="/admin/withdrawals" element={<RoleGuard allowedRoles={["admin"]}><AdminWithdrawals /></RoleGuard>} />
+                  <Route path="/admin/refunds" element={<RoleGuard allowedRoles={["admin"]}><AdminRefunds /></RoleGuard>} />
                   <Route path="/admin/mentor-earnings" element={<RoleGuard allowedRoles={["admin"]}><AdminMentorEarnings /></RoleGuard>} />
                   <Route path="/admin/feedback" element={<RoleGuard allowedRoles={["admin"]}><AdminFeedback /></RoleGuard>} />
                   <Route path="/admin/general-feedback" element={<RoleGuard allowedRoles={["admin"]}><AdminGeneralFeedback /></RoleGuard>} />
