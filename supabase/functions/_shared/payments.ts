@@ -85,6 +85,13 @@ async function fulfil(admin: SupabaseClient, payment: Payment): Promise<Outcome>
     if (sessionId) await sendCourseEmail(sessionId);
     return { ...base, session_id: sessionId, needs_refund: !sessionId };
   }
+  if (payment.kind === "group") {
+    const { data, error } = await admin.rpc("complete_paid_group", { _payment_id: payment.id });
+    if (error) throw new Error(`complete_paid_group: ${error.message}`);
+    const sessionId = (data as string | null) ?? null;
+    if (sessionId) await sendCourseEmail(sessionId);
+    return { ...base, session_id: sessionId, needs_refund: !sessionId };
+  }
   if (payment.kind === "event") {
     const { data, error } = await admin.rpc("complete_paid_event", { _payment_id: payment.id });
     if (error) throw new Error(`complete_paid_event: ${error.message}`);

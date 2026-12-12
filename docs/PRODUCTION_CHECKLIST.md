@@ -116,3 +116,11 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] Check that the Cashfree production keys can create refunds (Admin → Refunds → Refund calls `POST /orders/{order_id}/refunds`)
 - [ ] Deploy the platform (Offerings: Sessions select; Admin → Refunds with its sidebar badge; "Session x of y" on bookings)
 - [ ] Deploy mentorle.in (Featured programs on mentor profiles, the course picker, course chips in My sessions)
+
+## 15. Groups with fixed dates (2026-12-10)
+
+- [ ] Apply migration `20261212120000_group_series` (offerings.schedule_mode, offering_schedule, sessions.schedule_id, the group functions, prevent_session_overlap / mentor_open_slots with group dates, payments kind 'group'). Apply it **before** deploying mentorle.in: the booking dialog reads `schedule_mode`.
+- [ ] Deploy the new edge function `send-group-email` (verify_jwt = false; it checks the caller is the group's mentor or an admin) and redeploy `send-course-email` (group wording)
+- [ ] Redeploy `cashfree-create-order` (group orders) and the functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`)
+- [ ] Deploy the platform (Offerings: Type select with Group; Dates & members dialog)
+- [ ] Deploy mentorle.in (group invitations and joining)

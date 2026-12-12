@@ -1,4 +1,4 @@
-// Booking emails for a course (a multi-session offering): one to the mentee listing every session with its time
+// Booking emails for a course (a multi-session offering) or for joining a group (fixed dates): one to the mentee listing every session with its time
 // and join link plus a calendar file, and one to the mentor. Sent once per course booking: it claims
 // sessions.booking_email_sent_at on all of the course's sessions, so send-booking-email never sends them one by one.
 //
@@ -25,6 +25,7 @@ type Session = {
   series_id: string | null;
   series_index: number | null;
   series_total: number | null;
+  schedule_id: string | null;
   status: string;
 };
 
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
     if (typeof body.sessionId !== "string") return json({ error: "Missing sessionId" }, 400);
 
     const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
-    const COLUMNS = "id, mentor_id, mentee_id, scheduled_at, duration_minutes, title, meeting_url, mentee_notes, series_id, series_index, series_total, status";
+    const COLUMNS = "id, mentor_id, mentee_id, scheduled_at, duration_minutes, title, meeting_url, mentee_notes, series_id, series_index, series_total, schedule_id, status";
     const { data: one } = await admin.from("sessions").select(COLUMNS).eq("id", body.sessionId).maybeSingle();
     const first = one as Session | null;
     if (!first?.series_id) return json({ ok: true, skipped: "not a course" });
@@ -79,7 +80,9 @@ Deno.serve(async (req) => {
       return json({ ok: true, skipped: "nothing to send" });
     }
 
-    const title = String(first.title ?? "Course").trim();
+    const isGroup = Boolean(first.schedule_id);
+    const word = isGroup ? "group" : "course";
+    const title = String(first.title ?? (isGroup ? "Group" : "Course")).trim();
     const total = first.series_total ?? sessions.length;
     const mentorName = String(mentor?.full_name ?? "your mentor").trim();
     const menteeName = String(mentee.full_name ?? "your mentee").trim();
@@ -107,22 +110,22 @@ Deno.serve(async (req) => {
 
     const menteeHtml = layout({
       heading: `You're booked: ${total} sessions`,
-      intro: `Hi ${escapeHtml(firstName(menteeName))}, your course <strong>${escapeHtml(title)}</strong> with <strong>${escapeHtml(mentorName)}</strong> is booked. Here are all ${total} sessions. We'll also email you a reminder before each one.`,
+      intro: `Hi ${escapeHtml(firstName(menteeName))}, ${isGroup ? "you've joined the group" : "your course"} <strong>${escapeHtml(title)}</strong> with <strong>${escapeHtml(mentorName)}</strong>${isGroup ? "" : " is booked"}. Here are all ${total} sessions. We'll also email you a reminder before each one.`,
       body: `${list(true)}<p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#686868;">The attached calendar file adds every session to Google Calendar, Outlook or Apple Calendar. If a time has to change, your mentor or the Mentorle team will move it and email you.</p>`,
       cta: { label: "View my sessions", url: `${menteeSiteUrl()}/sessions` },
-      footer: "You're getting this because you booked a course on mentorle.in.",
+      footer: `You're getting this because you ${isGroup ? "joined a group" : "booked a course"} on mentorle.in.`,
     });
     const notes = String(first.mentee_notes ?? "").trim();
     const mentorHtml = layout({
-      heading: `New course booking: ${total} sessions`,
-      intro: `Hi ${escapeHtml(firstName(mentorName))}, <strong>${escapeHtml(menteeName)}</strong> booked your course <strong>${escapeHtml(title)}</strong>. All ${total} sessions are on your calendar.`,
+      heading: isGroup ? `New group member` : `New course booking: ${total} sessions`,
+      intro: `Hi ${escapeHtml(firstName(mentorName))}, <strong>${escapeHtml(menteeName)}</strong> ${isGroup ? "joined your group" : "booked your course"} <strong>${escapeHtml(title)}</strong>. ${isGroup ? `They're booked into the ${total} upcoming dates.` : `All ${total} sessions are on your calendar.`}`,
       body: `${list(true)}${notes ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;"><strong>Their note:</strong> ${escapeHtml(notes)}</p>` : ""}`,
-      footer: "You're getting this because a mentee booked one of your courses on Mentorle.",
+      footer: `You're getting this because a mentee ${isGroup ? "joined one of your groups" : "booked one of your courses"} on Mentorle.`,
     });
 
     try {
       await sendEmail({ email: mentee.email, name: mentee.full_name }, `You're booked: ${title} (${total} sessions)`, menteeHtml, [
-        { name: "course.ics", content: ics, contentType: "text/calendar" },
+        { name: `${word}.ics`, content: ics, contentType: "text/calendar" },
       ]);
     } catch (error) {
       await release();
@@ -130,8 +133,8 @@ Deno.serve(async (req) => {
     }
     if (mentor?.email) {
       try {
-        await sendEmail({ email: mentor.email, name: mentor.full_name }, `New course booking: ${title} with ${menteeName}`, mentorHtml, [
-          { name: "course.ics", content: ics, contentType: "text/calendar" },
+        await sendEmail({ email: mentor.email, name: mentor.full_name }, isGroup ? `${menteeName} joined ${title}` : `New course booking: ${title} with ${menteeName}`, mentorHtml, [
+          { name: `${word}.ics`, content: ics, contentType: "text/calendar" },
         ]);
       } catch (error) {
         console.error("send-course-email mentor", error); // the mentee's email went; don't resend it
