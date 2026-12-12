@@ -92,3 +92,35 @@ Recommended GitHub Action steps (not yet committed — ask before adding):
 - [ ] `MENTEE_SITE_URL` secret set (defaults to `https://mentorle.in`)
 - [ ] Supabase Auth Redirect URLs include `https://mentorle.in/reset-password` (mentee invites now land there)
 - [ ] Deploy mentorle.in with the `/sessions?rate=` link and invite-link support on `/reset-password`
+
+## 12. Multi-day events (2026-12-10)
+
+- [ ] Apply migration `20261210120000_multi_day_events` (event_days(), event_day_reminders, due_event_days(), confirmation_sent_at)
+- [ ] Deploy the new edge function `send-event-email` (verify_jwt = false; it checks the caller itself)
+- [ ] Redeploy `send-session-reminders` (now also sends a reminder before each event day) and the payment functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`) so paid event registrations get the registration email
+- [ ] Deploy mentorle.in (event schedules, per-day join links, event days in My sessions); it falls back to one day per event if the migration isn't applied yet
+
+## 13. Invite-only offerings (2026-12-10)
+
+- [ ] Apply migration `20261210130000_offering_invites` (offerings.visibility, offering_invites, invite functions, the booking guard, prepare_paid_session with the invite check)
+- [ ] Deploy the new edge function `send-invite-email` (verify_jwt = false; it checks the caller manages the offering)
+- [ ] Deploy the platform (Offerings: "Who can book", Invite mentees; Admin → Offerings shows an Invite only badge)
+- [ ] Deploy mentorle.in (`/invites`, the bell link and the My sessions banner)
+
+
+## 14. Courses and refunds (2026-12-10)
+
+- [ ] Apply migration `20261211120000_courses_and_refunds` (offerings.session_count, sessions.series_*, book_course, prepare/complete_paid_course, refund_requests and its triggers, list/claim/finish/decline functions). Apply it **before** deploying mentorle.in: the booking dialog reads `session_count`.
+- [ ] Deploy the new edge functions `send-course-email` (verify_jwt = false; it checks the caller itself) and `approve-refund` (admins only)
+- [ ] Redeploy `cashfree-create-order` (course orders, several slot holds) and the functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`) so paid courses are booked and emailed
+- [ ] Check that the Cashfree production keys can create refunds (Admin → Refunds → Refund calls `POST /orders/{order_id}/refunds`)
+- [ ] Deploy the platform (Offerings: Sessions select; Admin → Refunds with its sidebar badge; "Session x of y" on bookings)
+- [ ] Deploy mentorle.in (Featured programs on mentor profiles, the course picker, course chips in My sessions)
+
+## 15. Groups with fixed dates (2026-12-10)
+
+- [ ] Apply migration `20261212120000_group_series` (offerings.schedule_mode, offering_schedule, sessions.schedule_id, the group functions, prevent_session_overlap / mentor_open_slots with group dates, payments kind 'group'). Apply it **before** deploying mentorle.in: the booking dialog reads `schedule_mode`.
+- [ ] Deploy the new edge function `send-group-email` (verify_jwt = false; it checks the caller is the group's mentor or an admin) and redeploy `send-course-email` (group wording)
+- [ ] Redeploy `cashfree-create-order` (group orders) and the functions that share `_shared/payments.ts` (`cashfree-webhook`, `cashfree-verify-order`)
+- [ ] Deploy the platform (Offerings: Type select with Group; Dates & members dialog)
+- [ ] Deploy mentorle.in (group invitations and joining)

@@ -33,7 +33,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import InviteMenteesDialog from "@/features/offering-invites/InviteMenteesDialog";
+import GroupScheduleDialog from "@/features/group-series/GroupScheduleDialog";
+import type { OfferingVisibility } from "@/features/offering-invites/api";
 import { SESSION_LENGTHS, fetchMyPayouts, formatRupees } from "@/lib/tierPricing";
 import {
   Plus,
@@ -48,7 +52,13 @@ import {
   Archive,
   MoreVertical,
   Users,
+  Lock,
+  UserPlus,
+  CalendarDays,
 } from "lucide-react";
+
+// visibility was added after the generated types (migration 20261210130000_offering_invites).
+const db = supabase as unknown as SupabaseClient;
 
 export interface MentorshipOffering {
   id: string;
@@ -62,6 +72,9 @@ export interface MentorshipOffering {
   status: string;
   plus_eligible: boolean;
   is_free: boolean;
+  visibility: OfferingVisibility;
+  session_count: number; // 2+ = a course: the mentee books every session at once
+  schedule_mode: "mentee_picks" | "fixed"; // fixed = a group: the mentor sets the dates (always invite only)
   created_at: string;
   updated_at: string;
 }
@@ -94,6 +107,11 @@ const MentorOfferings = () => {
   const [status, setStatus] = useState("draft");
   const [category, setCategory] = useState("General Mentorship");
   const [plusEligible, setPlusEligible] = useState(false);
+  const [visibility, setVisibility] = useState<OfferingVisibility>("public");
+  const [sessionCount, setSessionCount] = useState("1");
+  const [kind, setKind] = useState<"single" | "course" | "group">("single");
+  const [groupFor, setGroupFor] = useState<MentorshipOffering | null>(null);
+  const [inviteFor, setInviteFor] = useState<MentorshipOffering | null>(null);
 
   const { data: offerings = [], isLoading } = useQuery<MentorshipOffering[]>({
     queryKey: ["mentor", "offerings", user?.id],
@@ -118,10 +136,12 @@ const MentorOfferings = () => {
   });
   const tierName = payouts[0]?.tier_name ?? null;
   const payoutFor = (minutes: number) => payouts.find((p) => p.duration_minutes === minutes)?.mentor_payout ?? null;
-  const earningLabel = (o: Pick<MentorshipOffering, "is_free" | "duration_minutes">) => {
+  const earningLabel = (o: Pick<MentorshipOffering, "is_free" | "duration_minutes" | "session_count">) => {
     if (o.is_free) return "Free";
     const payout = payoutFor(o.duration_minutes);
-    return payout === null ? "Paid" : `You earn ${formatRupees(payout)}`;
+    if (payout === null) return "Paid";
+    const count = o.session_count ?? 1;
+    return count > 1 ? `You earn ${formatRupees(payout)} a session (${formatRupees(payout * count)} in all)` : `You earn ${formatRupees(payout)}`;
   };
 
   const saveMutation = useMutation({
@@ -129,7 +149,7 @@ const MentorOfferings = () => {
       payload: Omit<MentorshipOffering, "id" | "mentor_id" | "created_at" | "updated_at" | "price" | "currency"> & { id?: string }
     ) => {
       if (payload.id) {
-        const { error } = await supabase
+        const { error } = await db
           .from("mentorship_offerings")
           .update({
             title: payload.title,
@@ -139,12 +159,15 @@ const MentorOfferings = () => {
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
+            visibility: payload.visibility,
+            session_count: payload.session_count,
+            schedule_mode: payload.schedule_mode,
             updated_at: new Date().toISOString(),
           })
           .eq("id", payload.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase
+        const { error } = await db
           .from("mentorship_offerings")
           .insert({
             mentor_id: user!.id,
@@ -155,6 +178,9 @@ const MentorOfferings = () => {
             status: payload.status,
             category: payload.category,
             plus_eligible: payload.plus_eligible,
+            visibility: payload.visibility,
+            session_count: payload.session_count,
+            schedule_mode: payload.schedule_mode,
           });
         if (error) throw error;
       }
@@ -216,6 +242,9 @@ const MentorOfferings = () => {
     setStatus("draft");
     setCategory("General Mentorship");
     setPlusEligible(false);
+    setVisibility("public");
+    setSessionCount("1");
+    setKind("single");
   };
 
   const handleEdit = (o: MentorshipOffering) => {
@@ -227,6 +256,9 @@ const MentorOfferings = () => {
     setStatus(o.status);
     setCategory(CATEGORIES.includes(o.category) ? o.category : "Other");
     setPlusEligible(o.plus_eligible ?? false);
+    setVisibility(o.visibility === "invite_only" ? "invite_only" : "public");
+    setSessionCount(String(o.session_count ?? 1));
+    setKind(o.schedule_mode === "fixed" ? "group" : (o.session_count ?? 1) > 1 ? "course" : "single");
     setDialogOpen(true);
   };
 
@@ -245,7 +277,12 @@ const MentorOfferings = () => {
       status,
       category,
       // Plan free sessions are paid by the plan's payout, so only paid offerings can be included.
-      plus_eligible: isFree ? false : plusEligible,
+      // Plan free sessions don't cover courses (the database enforces it too).
+      plus_eligible: isFree || kind !== "single" ? false : plusEligible,
+      // A group is always invite only and its count follows its dates (set from the card).
+      visibility: kind === "group" ? "invite_only" : visibility,
+      session_count: kind === "group" ? (selectedOffering?.schedule_mode === "fixed" ? selectedOffering.session_count : 1) : kind === "course" ? Math.max(2, Number(sessionCount)) : 1,
+      schedule_mode: kind === "group" ? "fixed" : "mentee_picks",
     });
   };
 
@@ -349,10 +386,15 @@ const MentorOfferings = () => {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          {/* Edit */}
-
-
-                          <DropdownMenuSeparator />
+                          {o.visibility === "invite_only" && (
+                            <>
+                              <DropdownMenuItem onClick={() => setInviteFor(o)}>
+                                <UserPlus className="h-4 w-4 mr-2" />
+                                Invite mentees
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
 
                           {/* Pause / Activate */}
                           {o.status === "active" ? (
@@ -414,12 +456,22 @@ const MentorOfferings = () => {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground py-3 border-t border-b mb-4">
                     <div className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5" />
-                      <span className="font-medium text-foreground whitespace-nowrap">{o.duration_minutes} min</span>
+                      <span className="font-medium text-foreground whitespace-nowrap">
+                        {o.schedule_mode === "fixed"
+                          ? `Group · ${o.session_count} × ${o.duration_minutes} min`
+                          : (o.session_count ?? 1) > 1 ? `${o.session_count} × ${o.duration_minutes} min` : `${o.duration_minutes} min`}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Coins className="h-3.5 w-3.5" />
                       <span className="font-semibold text-foreground whitespace-nowrap">{earningLabel(o)}</span>
                     </div>
+                    {o.visibility === "invite_only" && (
+                      <div className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5" />
+                        <span className="font-medium text-foreground whitespace-nowrap">Invite only</span>
+                      </div>
+                    )}
                     <div className="ml-auto min-w-0">
                       <span className="inline-flex max-w-full items-center gap-1 truncate text-xs bg-muted text-muted-foreground rounded-full px-2.5 py-0.5">
                         <Tag className="h-3 w-3" />
@@ -448,6 +500,28 @@ const MentorOfferings = () => {
                       View bookings
                     </Button>
                   </div>
+                  {o.schedule_mode === "fixed" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2 w-full font-medium"
+                      onClick={() => setGroupFor(o)}
+                    >
+                      <CalendarDays className="h-3.5 w-3.5 mr-2" />
+                      Dates & members
+                    </Button>
+                  )}
+                  {o.visibility === "invite_only" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2 w-full font-medium"
+                      onClick={() => setInviteFor(o)}
+                    >
+                      <UserPlus className="h-3.5 w-3.5 mr-2" />
+                      Invite mentees
+                    </Button>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -506,9 +580,53 @@ const MentorOfferings = () => {
                 <div className="space-y-1.5">
                   <span className="text-sm font-medium leading-none">You earn</span>
                   <p className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-semibold" aria-live="polite">
-                    {earningLabel({ is_free: isFree, duration_minutes: Number(duration) })}
+                    {earningLabel({ is_free: isFree, duration_minutes: Number(duration), session_count: 1 })}
                   </p>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="offering-kind">Type</Label>
+                <Select
+                  value={kind}
+                  onValueChange={(v) => {
+                    const next = v as typeof kind;
+                    setKind(next);
+                    if (next === "course" && Number(sessionCount) < 2) setSessionCount("4");
+                  }}
+                >
+                  <SelectTrigger id="offering-kind">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="single">Single session</SelectItem>
+                    <SelectItem value="course">Course: the mentee picks a time for each session</SelectItem>
+                    <SelectItem value="group">Group: you set the dates for everyone</SelectItem>
+                  </SelectContent>
+                </Select>
+                {kind === "course" && (
+                  <Select value={sessionCount} onValueChange={setSessionCount}>
+                    <SelectTrigger id="session-count" aria-label="Sessions">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 9 }, (_, i) => i + 2).map((n) => (
+                        <SelectItem key={n} value={String(n)}>{n} sessions</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {kind === "course"
+                    ? `A course: the mentee picks a time for each of the ${sessionCount} sessions from your open slots (all within 90 days) and books them in one go.${
+                        isFree ? "" : ` They pay the session price × ${sessionCount}; you earn ${earningLabel({ is_free: false, duration_minutes: Number(duration), session_count: Number(sessionCount) }).replace("You earn ", "")}.`
+                      } Courses are shown as featured programs on your profile.`
+                    : kind === "group"
+                      ? `A group: you set the dates (up to 10) and invite mentees; everyone joins every upcoming date with one shared link. No limit on group size.${
+                          isFree ? "" : " Each member pays the session price × the upcoming dates; you earn your payout for every member's session."
+                        } Groups are always invite only. After saving, set the dates with Dates & members on the card.`
+                      : "One session per booking."}
+                </p>
               </div>
 
               <div className="flex items-center justify-between rounded-lg border p-3">
@@ -551,7 +669,25 @@ const MentorOfferings = () => {
                 </div>
               </div>
 
-              {!isFree && <div className="flex items-center justify-between rounded-lg border p-3">
+              {kind !== "group" && <div className="space-y-1.5">
+                <Label htmlFor="visibility">Who can book</Label>
+                <Select value={visibility} onValueChange={(v) => setVisibility(v as OfferingVisibility)}>
+                  <SelectTrigger id="visibility">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public: anyone on your profile</SelectItem>
+                    <SelectItem value="invite_only">Invite only: mentees you invite</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {visibility === "invite_only"
+                    ? "Hidden from your public profile. After saving, use Invite mentees on the card to choose who can book it."
+                    : "Shown on your public profile on mentorle.in for any mentee to book."}
+                </p>
+              </div>}
+
+              {!isFree && kind === "single" && <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="space-y-0.5 pr-3">
                   <Label htmlFor="plus-eligible">Available under Mentorle Plus</Label>
                   <p className="text-xs text-muted-foreground">
@@ -576,6 +712,15 @@ const MentorOfferings = () => {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <GroupScheduleDialog
+          offering={groupFor}
+          onOpenChange={(open) => { if (!open) setGroupFor(null); }}
+          onChanged={() => qc.invalidateQueries({ queryKey: ["mentor", "offerings", user?.id] })}
+        />
+        <InviteMenteesDialog
+          offering={inviteFor ? offerings.find((o) => o.id === inviteFor.id) ?? inviteFor : null}
+          onOpenChange={(open) => { if (!open) setInviteFor(null); }}
+        />
       </div>
     </AppLayout>
   );
