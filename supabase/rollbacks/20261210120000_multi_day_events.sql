@@ -1,12 +1,20 @@
 -- Rollback for 20261210120000_multi_day_events.sql.
--- Restores the session-only reminder trigger function; event day reminders and the registration email stop.
+-- Puts back the session-only reminder trigger function (at the end); event day reminders and the registration email stop.
+
+DROP FUNCTION IF EXISTS public.due_event_days();
+DROP TABLE IF EXISTS public.event_day_reminders;
+DROP FUNCTION IF EXISTS public.event_days(public.events_programs);
+ALTER TABLE public.event_participants DROP COLUMN IF EXISTS confirmation_sent_at;
+
+-- Functions this migration changed, put back exactly as they were before it ran (definitions and permissions
+-- taken from the database just before the migration). Last, so the columns and tables above are already gone.
 
 CREATE OR REPLACE FUNCTION public.request_session_reminder_emails()
-RETURNS bigint
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
+ RETURNS bigint
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 DECLARE
   base text;
   secret text;
@@ -16,6 +24,7 @@ BEGIN
   IF coalesce(base, '') = '' OR coalesce(secret, '') = '' THEN
     RETURN NULL;
   END IF;
+  -- Only call out when a session is actually coming up (saves edge-function invocations).
   IF NOT EXISTS (
     SELECT 1 FROM public.sessions
      WHERE status = 'booked' AND reminder_sent_at IS NULL
@@ -29,10 +38,6 @@ BEGIN
     body := '{}'::jsonb
   );
 END;
-$$;
-REVOKE EXECUTE ON FUNCTION public.request_session_reminder_emails() FROM public, anon, authenticated;
-
-DROP FUNCTION IF EXISTS public.due_event_days();
-DROP TABLE IF EXISTS public.event_day_reminders;
-DROP FUNCTION IF EXISTS public.event_days(public.events_programs);
-ALTER TABLE public.event_participants DROP COLUMN IF EXISTS confirmation_sent_at;
+$function$;
+REVOKE ALL ON FUNCTION public.request_session_reminder_emails() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.request_session_reminder_emails() TO service_role;
