@@ -142,6 +142,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
   const [resendIn, setResendIn] = useState(0);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const [existingAppId, setExistingAppId] = useState<string | null>(null);
+  const [existingResumeUrl, setExistingResumeUrl] = useState<string | null>(null);
 
   const [pending, setPending] = useState<{ values: FormValues } | null>(null);
 
@@ -168,40 +169,42 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
 
   useEffect(() => {
     if (!user?.email) return;
+    // Prefill from what we already know: the mentor's profile first (it's the latest, and admin-invited mentors
+    // only have a blank placeholder application), then their last application.
     const fetchExistingApp = async () => {
       try {
-        const { data } = await supabase
-          .from("mentor_applications")
-          .select("*")
-          .ilike("email", user.email)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (data) {
-          if (data.status === "changes_requested") {
-            setExistingAppId(data.id);
-          }
-          form.reset({
-            full_name: data.full_name || "",
-            email: data.email || "",
-            password: "dummy-password-value-123",
-            phone: data.phone || "",
-            linkedin_url: data.linkedin_url || "",
-            portfolio_url: data.portfolio_url || "",
-            twitter_url: (data.social_links as any)?.twitter || "",
-            github_url: (data.social_links as any)?.github || "",
-            bio: data.bio || "",
-            years_experience: data.years_experience || 0,
-            professional_status: data.professional_status || "",
-            current_organization: data.current_organization || "",
-            current_role: data.current_role || "",
-            accept_terms: false,
-          });
-          setExpertise(data.expertise || []);
-        } else {
-          form.setValue("email", user.email || "");
-          form.setValue("password", "dummy-password-value-123");
-        }
+        const [{ data }, { data: profile }, { data: account }] = await Promise.all([
+          supabase
+            .from("mentor_applications")
+            .select("*")
+            .ilike("email", user.email!)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          supabase.from("mentor_profiles").select("*").eq("user_id", user.id).maybeSingle(),
+          supabase.from("users").select("full_name").eq("id", user.id).maybeSingle(),
+        ]);
+        if (data?.status === "changes_requested") setExistingAppId(data.id);
+        setExistingResumeUrl(profile?.resume_url || data?.resume_url || null);
+        const first = (...values: (string | null | undefined)[]) => values.find((v) => v && v.trim())?.trim() ?? "";
+        const social = (data?.social_links ?? {}) as { twitter?: string | null; github?: string | null };
+        form.reset({
+          full_name: first(account?.full_name, data?.full_name),
+          email: data?.email || user.email || "",
+          password: "dummy-password-value-123",
+          phone: first(profile?.phone, data?.phone),
+          linkedin_url: first(profile?.linkedin_url, data?.linkedin_url),
+          portfolio_url: first(profile?.portfolio_url, data?.portfolio_url),
+          twitter_url: social.twitter || "",
+          github_url: social.github || "",
+          bio: first(profile?.bio, data?.bio),
+          years_experience: profile?.years_experience ?? data?.years_experience ?? 0,
+          professional_status: first(profile?.professional_status, data?.professional_status),
+          current_organization: first(profile?.current_organization, data?.current_organization),
+          current_role: first(profile?.current_role, data?.current_role),
+          accept_terms: false,
+        });
+        setExpertise(profile?.expertise?.length ? profile.expertise : data?.expertise || []);
       } catch (err) {
         console.error("Error fetching existing application:", err);
       }
@@ -370,7 +373,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
               bio: values.bio,
               expertise,
               years_experience: values.years_experience,
-              resume_url: null,
+              resume_url: existingResumeUrl,
               professional_status: values.professional_status || null,
               current_organization: values.current_organization || null,
               current_role: values.current_role || null,
@@ -395,7 +398,7 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
             bio: values.bio,
             expertise,
             years_experience: values.years_experience,
-            resume_url: null,
+            resume_url: existingResumeUrl,
             professional_status: values.professional_status || null,
             current_organization: values.current_organization || null,
             current_role: values.current_role || null,
@@ -418,19 +421,20 @@ const MentorApplicationForm = ({ onComplete }: Props) => {
           .eq("id", user.id);
         if (userErr) throw userErr;
 
+        // Only what the form has: blank fields never wipe what's already on the profile (like the resume).
+        const filled = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
         const { error: profErr } = await supabase.from("mentor_profiles").upsert(
           {
             user_id: user.id,
             bio: values.bio,
             expertise,
             years_experience: values.years_experience,
-            linkedin_url: values.linkedin_url || "",
-            portfolio_url: values.portfolio_url || "",
-            phone: values.phone || "",
-            resume_url: "",
-            professional_status: values.professional_status || "",
-            current_organization: values.current_organization || "",
-            current_role: values.current_role || "",
+            linkedin_url: filled(values.linkedin_url),
+            portfolio_url: filled(values.portfolio_url),
+            phone: filled(values.phone),
+            professional_status: filled(values.professional_status),
+            current_organization: filled(values.current_organization),
+            current_role: filled(values.current_role),
           },
           { onConflict: "user_id" }
         );

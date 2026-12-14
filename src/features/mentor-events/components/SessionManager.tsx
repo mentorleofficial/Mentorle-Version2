@@ -14,6 +14,7 @@ import {
   X
 } from "lucide-react";
 import type { EventSession } from "../api/events";
+import { DateField, TimeField } from "@/components/ui/ist-date-time";
 
 interface SessionManagerProps {
   sessions: EventSession[];
@@ -129,38 +130,35 @@ export default function SessionManager({ sessions = [], onChange }: SessionManag
                     />
                   </div>
                   
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <Label htmlFor={`date-${session.id}`} className="text-sm font-medium">Date *</Label>
-                      <Input
+                      <DateField
                         id={`date-${session.id}`}
-                        type="date"
                         value={editForm.date || ""}
-                        onChange={(e) => handleEditChange("date", e.target.value)}
+                        onChange={(v) => handleEditChange("date", v)}
                         className="mt-1.5"
-                        required
                       />
                     </div>
                     <div>
                       <Label htmlFor={`start-${session.id}`} className="text-sm font-medium">Start *</Label>
-                      <Input
+                      <TimeField
                         id={`start-${session.id}`}
-                        type="time"
                         value={editForm.start_time || ""}
-                        onChange={(e) => handleEditChange("start_time", e.target.value)}
+                        date={editForm.date}
+                        onChange={(v) => handleEditChange("start_time", v)}
                         className="mt-1.5"
-                        required
                       />
                     </div>
                     <div>
                       <Label htmlFor={`end-${session.id}`} className="text-sm font-medium">End *</Label>
-                      <Input
+                      <TimeField
                         id={`end-${session.id}`}
-                        type="time"
                         value={editForm.end_time || ""}
-                        onChange={(e) => handleEditChange("end_time", e.target.value)}
+                        date={editForm.date}
+                        after={editForm.start_time}
+                        onChange={(v) => handleEditChange("end_time", v)}
                         className="mt-1.5"
-                        required
                       />
                     </div>
                   </div>
