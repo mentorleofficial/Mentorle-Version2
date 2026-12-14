@@ -77,7 +77,7 @@ function toCardData(s: MentorSessionRow): SessionCardData {
     id: s.id,
     counterpartyName: s.mentee?.full_name || "Unknown mentee",
     counterpartyAvatar: s.mentee?.avatar_url ?? null,
-    title: s.title,
+    title: s.series_total ? `${s.title} · Session ${s.series_index} of ${s.series_total}` : s.title,
     topic: s.topic,
     scheduledAt: s.scheduled_at,
     durationMinutes: s.duration_minutes,

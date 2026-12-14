@@ -119,6 +119,7 @@ const BookingCard = ({
                 {booking.title && (
                   <p className="text-xs text-muted-foreground truncate">
                     {booking.title}
+                    {booking.series_total ? ` · Session ${booking.series_index} of ${booking.series_total}` : ""}
                   </p>
                 )}
               </div>

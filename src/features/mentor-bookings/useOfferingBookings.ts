@@ -14,6 +14,8 @@ export interface OfferingBookingRow {
   cancellation_reason: string;
   mentee_id: string;
   cancelled_at: string | null;
+  series_index: number | null;
+  series_total: number | null;
   mentee: { full_name: string; avatar_url: string | null } | null;
 }
 
@@ -27,7 +29,7 @@ async function fetchOfferingBookings(
   const { data, error } = await supabase
     .from("sessions")
     .select(
-      "id, scheduled_at, duration_minutes, status, title, topic, mentee_notes, meeting_url, cancellation_reason, mentee_id, cancelled_at, mentee:users!sessions_mentee_id_fkey(full_name, avatar_url)"
+      "id, scheduled_at, duration_minutes, status, title, topic, mentee_notes, meeting_url, cancellation_reason, mentee_id, cancelled_at, series_index, series_total, mentee:users!sessions_mentee_id_fkey(full_name, avatar_url)"
     )
     .eq("offering_id", offeringId)
     .eq("mentor_id", mentorId)

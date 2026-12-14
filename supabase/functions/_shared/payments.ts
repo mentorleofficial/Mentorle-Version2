@@ -78,9 +78,25 @@ async function fulfil(admin: SupabaseClient, payment: Payment): Promise<Outcome>
     if (sessionId) await sendBookingEmail(sessionId);
     return { ...base, session_id: sessionId, needs_refund: !sessionId };
   }
+  if (payment.kind === "course") {
+    const { data, error } = await admin.rpc("complete_paid_course", { _payment_id: payment.id });
+    if (error) throw new Error(`complete_paid_course: ${error.message}`);
+    const sessionId = (data as string | null) ?? null;
+    if (sessionId) await sendCourseEmail(sessionId);
+    return { ...base, session_id: sessionId, needs_refund: !sessionId };
+  }
+  if (payment.kind === "group") {
+    const { data, error } = await admin.rpc("complete_paid_group", { _payment_id: payment.id });
+    if (error) throw new Error(`complete_paid_group: ${error.message}`);
+    const sessionId = (data as string | null) ?? null;
+    if (sessionId) await sendCourseEmail(sessionId);
+    return { ...base, session_id: sessionId, needs_refund: !sessionId };
+  }
   if (payment.kind === "event") {
     const { data, error } = await admin.rpc("complete_paid_event", { _payment_id: payment.id });
     if (error) throw new Error(`complete_paid_event: ${error.message}`);
+    // Once per registration (send-event-email keeps track), so a webhook and a verify call don't both email.
+    if (payment.reference_id) await sendEventEmail(payment.reference_id, payment.user_id);
     return { ...base, registration_id: data as string };
   }
   if (payment.kind === "membership") {
@@ -136,6 +152,32 @@ async function sendBookingEmail(sessionId: string) {
     });
   } catch (error) {
     console.error("booking email failed", error);
+  }
+}
+
+// One email for all of a course's sessions (send-course-email marks them sent), as the system.
+async function sendCourseEmail(sessionId: string) {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-course-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+      body: JSON.stringify({ sessionId }),
+    });
+  } catch (error) {
+    console.error("course email failed", error);
+  }
+}
+
+// The "you're registered" email with every day of the event, sent as the system after a paid registration.
+async function sendEventEmail(eventId: string, userId: string) {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-event-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+      body: JSON.stringify({ eventId, userId }),
+    });
+  } catch (error) {
+    console.error("event email failed", error);
   }
 }
 

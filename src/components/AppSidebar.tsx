@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Inbox,
@@ -30,6 +31,7 @@ import {
   Wallet,
   Coins,
   type LucideIcon,
+  Undo2,
 } from "lucide-react";
 import {
   Sidebar,
@@ -56,6 +58,7 @@ const AppSidebar = () => {
   const location = useLocation();
   const role = profile?.role;
   const [pendingApps, setPendingApps] = useState(0);
+  const [pendingRefunds, setPendingRefunds] = useState(0);
 
   useEffect(() => {
     if (role !== "admin") return;
@@ -64,6 +67,12 @@ const AppSidebar = () => {
       .select("id", { count: "exact", head: true })
       .eq("status", "pending")
       .then(({ count }) => setPendingApps(count || 0));
+    // refund_requests was added after the generated types.
+    (supabase as unknown as SupabaseClient)
+      .from("refund_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending")
+      .then(({ count }) => setPendingRefunds(count || 0));
   }, [role, location.pathname]);
 
   const adminItems: NavItem[] = [
@@ -74,6 +83,7 @@ const AppSidebar = () => {
     { title: "Sessions", icon: BookOpen, path: "/admin/sessions" },
     { title: "Memberships", icon: Sparkles, path: "/admin/memberships" },
     { title: "Withdrawals", icon: Wallet, path: "/admin/withdrawals" },
+    { title: "Refunds", icon: Undo2, path: "/admin/refunds", badge: pendingRefunds },
     { title: "Mentor Earnings", icon: Coins, path: "/admin/mentor-earnings" },
     { title: "Events", icon: CalendarDays, path: "/admin/events" },
     { title: "Event mode", icon: Radio, path: "/admin/event-mode" },

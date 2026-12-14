@@ -111,6 +111,15 @@ export default function EventForm({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   
+  // A single range over several dates (12 Dec 10:00 → 14 Dec 17:00, end time after start time) is shown on
+  // mentorle.in as one session a day (the database's event_days()); the form says so.
+  const rangeDays = (() => {
+    const { start_date, end_date, start_time, end_time } = formData;
+    if (!start_date || !end_date || !start_time || !end_time || end_time <= start_time) return 1;
+    const days = Math.round((Date.parse(`${end_date}T00:00:00Z`) - Date.parse(`${start_date}T00:00:00Z`)) / 86_400_000) + 1;
+    return days > 1 && days <= 31 ? days : 1;
+  })();
+
   // Multi-session state
   const [isMultiSession, setIsMultiSession] = useState(false);
   const [sessions, setSessions] = useState<EventSession[]>([]);
@@ -650,6 +659,13 @@ export default function EventForm({
                   </div>
                 </div>
 
+                {rangeDays > 1 && (
+                  <p className="text-sm text-muted-foreground bg-muted/50 border p-3 rounded-lg">
+                    This runs over {rangeDays} days. Attendees see it on mentorle.in as a {rangeDays}-day event, {formData.start_time}–{formData.end_time} each day,
+                    and get a reminder before every day. For different times or links per day, use Multiple Sessions.
+                  </p>
+                )}
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="end_date">End Date *</Label>
@@ -715,6 +731,10 @@ export default function EventForm({
               </h3>
               
               <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Attendees register once for every session. mentorle.in shows them the full schedule with each session&apos;s join link,
+                  and emails a reminder 30 minutes before each one.
+                </p>
                 <div>
                   <Label htmlFor="location">Location (applies to all sessions)</Label>
                   <Input

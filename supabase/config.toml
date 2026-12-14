@@ -34,6 +34,22 @@ verify_jwt = false
 # The function checks the caller's login itself (must be the session's mentee, mentor or an admin).
 verify_jwt = false
 
+[functions.send-event-email]
+# Checks the caller itself (the registered attendee, or the payment code as the system).
+verify_jwt = false
+
+[functions.send-invite-email]
+# Checks the caller itself (the mentor who owns the offering, or an admin).
+verify_jwt = false
+
+[functions.send-course-email]
+# Checks the caller itself (the course's mentee or mentor, an admin, or the payment code as the system).
+verify_jwt = false
+
+[functions.send-group-email]
+# Checks the caller itself (the group's mentor, or an admin).
+verify_jwt = false
+
 [functions.mentor-application-decision-email]
 verify_jwt = false
 
