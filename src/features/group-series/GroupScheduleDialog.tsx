@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarDays, Link2, Loader2, UserMinus, X } from "lucide-react";
+import { Link2, Loader2, UserMinus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Toggle } from "@/components/ui/toggle";
+import { DateField, TimeField } from "@/components/ui/ist-date-time";
 import { useToast } from "@/hooks/use-toast";
 import {
   MAX_GROUP_DATES,
-  buildDates,
   cancelDate,
   cancelRest,
   dateLabel,
@@ -21,11 +19,11 @@ import {
   isoToIst,
   istToIso,
   moveDate,
-  previewDates,
   removeMember,
   saveDates,
-  type PreviewDate,
 } from "./api";
+import GroupDatesPicker from "./GroupDatesPicker";
+import { plannedToIso, useGroupDateCheck, type PlannedDate } from "./useGroupDateCheck";
 
 type Props = {
   offering: { id: string; title: string; duration_minutes: number } | null;
@@ -33,15 +31,6 @@ type Props = {
   onChanged?: () => void;
 };
 
-const WEEKDAYS = [
-  { day: 1, label: "Mon" },
-  { day: 2, label: "Tue" },
-  { day: 3, label: "Wed" },
-  { day: 4, label: "Thu" },
-  { day: 5, label: "Fri" },
-  { day: 6, label: "Sat" },
-  { day: 0, label: "Sun" },
-];
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : (err as { message?: string })?.message) || "Something went wrong";
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "M";
@@ -59,12 +48,9 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
   const hasMembers = members.length > 0 || dates.some((d) => d.members > 0);
   const [editing, setEditing] = useState(false);
 
-  // Builder (before anyone joins)
-  const [start, setStart] = useState("");
-  const [time, setTime] = useState("17:00");
-  const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [count, setCount] = useState("4");
-  const [draft, setDraft] = useState<PreviewDate[] | null>(null);
+  // Picking the dates (before anyone joins)
+  const [draft, setDraft] = useState<PlannedDate[]>([]);
+  const check = useGroupDateCheck(draft, offering?.duration_minutes ?? 30, id);
 
   // Changes (after people join)
   const [moving, setMoving] = useState<{ id: string; date: string; time: string } | null>(null);
@@ -74,7 +60,7 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
   useEffect(() => {
     if (!open) {
       setEditing(false);
-      setDraft(null);
+      setDraft([]);
       setMoving(null);
       setCancelling(null);
       setRemoving(null);
@@ -86,18 +72,16 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
     onChanged?.();
   };
 
-  const generated = useMemo(() => buildDates(start, time, weekdays, Math.min(Number(count) || 0, MAX_GROUP_DATES)), [start, time, weekdays, count]);
-
-  const preview = useMutation({
-    mutationFn: () => previewDates(id!, generated),
-    onSuccess: (rows) => setDraft(rows),
-    onError: (err) => toast({ variant: "destructive", title: "Couldn't check the dates", description: errorText(err) }),
-  });
+  // Changing the dates starts from the saved ones.
+  const startEditing = () => {
+    setDraft(dates.filter((d) => d.status === "scheduled").map((d) => isoToIst(d.starts_at)));
+    setEditing(true);
+  };
   const save = useMutation({
-    mutationFn: () => saveDates(id!, (draft ?? []).map((d) => d.starts_at)),
+    mutationFn: () => saveDates(id!, plannedToIso(draft)),
     onSuccess: () => {
       toast({ title: "Dates saved", description: "Invite mentees from the card; they'll see every date." });
-      setDraft(null);
+      setDraft([]);
       setEditing(false);
       refresh();
     },
@@ -145,7 +129,7 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
           <DialogDescription>
             {hasMembers
               ? "Move or cancel a date for the whole group, or remove a member. Past dates don't change."
-              : `Pick the days and time; every member joins all of them (${offering?.duration_minutes ?? ""} min each, at most ${MAX_GROUP_DATES} dates). You can change the dates until the first mentee joins.`}
+              : `Tap the days on the calendar and set the time; every member joins all of them (${offering?.duration_minutes ?? ""} min each, at most ${MAX_GROUP_DATES} dates). You can change the dates until the first mentee joins.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -153,79 +137,14 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
           {loading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
           ) : showBuilder ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="group-start">Starting from</Label>
-                  <Input id="group-start" type="date" value={start} onChange={(e) => { setStart(e.target.value); setDraft(null); }} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="group-time">Time (IST)</Label>
-                  <Input id="group-time" type="time" step={900} value={time} onChange={(e) => { setTime(e.target.value); setDraft(null); }} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="group-count">Number of dates</Label>
-                  <Input id="group-count" type="number" min={1} max={MAX_GROUP_DATES} value={count} onChange={(e) => { setCount(e.target.value); setDraft(null); }} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Days</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {WEEKDAYS.map((w) => (
-                    <Toggle
-                      key={w.day}
-                      variant="outline"
-                      size="sm"
-                      pressed={weekdays.includes(w.day)}
-                      onPressedChange={(on) => { setWeekdays((cur) => (on ? [...cur, w.day] : cur.filter((d) => d !== w.day))); setDraft(null); }}
-                      aria-label={w.label}
-                    >
-                      {w.label}
-                    </Toggle>
-                  ))}
-                </div>
-              </div>
-
-              {draft ? (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Check the dates ({draft.length})</p>
-                  <ul className="divide-y rounded-lg border">
-                    {draft.map((d, i) => (
-                      <li key={d.starts_at} className="flex items-center gap-3 px-3 py-2 text-sm">
-                        <span className="w-6 text-muted-foreground">{i + 1}</span>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium">{dateLabel(d.starts_at)}</p>
-                          {(d.clash || d.in_past) && (
-                            <p className="flex items-center gap-1 text-xs text-destructive">
-                              <AlertTriangle className="h-3 w-3" /> {d.in_past ? "In the past" : `Clashes with ${d.clash}`}
-                            </p>
-                          )}
-                        </div>
-                        <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Skip this date" onClick={() => setDraft(draft.filter((x) => x !== d))}>
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                  {draft.some((d) => d.clash || d.in_past) && (
-                    <p className="text-xs text-destructive">Skip the dates marked in red (or change the days or time) before saving.</p>
-                  )}
-                </div>
-              ) : (
-                generated.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {generated.length} dates, {dateLabel(generated[0])} to {dateLabel(generated[generated.length - 1])}.
-                  </p>
-                )
-              )}
-            </div>
+            <GroupDatesPicker value={draft} onChange={setDraft} durationMinutes={offering?.duration_minutes ?? 30} check={check} />
           ) : (
             <>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-medium">Dates</p>
                   {!hasMembers && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>Change dates</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={startEditing}>Change dates</Button>
                   )}
                 </div>
                 <ul className="divide-y rounded-lg border">
@@ -256,8 +175,8 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
                         </div>
                         {isMoving && moving && (
                           <div className="mt-2 flex flex-wrap items-end gap-2 pl-9">
-                            <Input type="date" className="h-8 w-40" value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} aria-label="New date" />
-                            <Input type="time" step={900} className="h-8 w-28" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} aria-label="New time" />
+                            <DateField className="h-8 w-44" value={moving.date} onChange={(date) => setMoving({ ...moving, date })} aria-label="New date" />
+                            <TimeField className="h-8 w-32" value={moving.time} date={moving.date} onChange={(time) => setMoving({ ...moving, time })} aria-label="New time" />
                             <Button type="button" size="sm" className="h-8" disabled={move.isPending} onClick={() => move.mutate(moving)}>
                               {move.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Move for everyone"}
                             </Button>
@@ -342,16 +261,10 @@ export default function GroupScheduleDialog({ offering, onOpenChange, onChanged 
         <DialogFooter className="shrink-0 pt-4 border-t">
           {showBuilder ? (
             <>
-              {dates.length > 0 && <Button type="button" variant="outline" onClick={() => { setEditing(false); setDraft(null); }}>Back</Button>}
-              {draft ? (
-                <Button type="button" disabled={save.isPending || draft.length === 0 || draft.some((d) => d.clash || d.in_past)} onClick={() => save.mutate()}>
-                  {save.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving…</> : `Save ${draft.length} dates`}
-                </Button>
-              ) : (
-                <Button type="button" disabled={generated.length === 0 || preview.isPending} onClick={() => preview.mutate()}>
-                  {preview.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Checking…</> : <><CalendarDays className="h-4 w-4 mr-2" /> Check dates</>}
-                </Button>
-              )}
+              {dates.length > 0 && <Button type="button" variant="outline" onClick={() => { setEditing(false); setDraft([]); }}>Back</Button>}
+              <Button type="button" disabled={save.isPending || !check.ok} onClick={() => save.mutate()}>
+                {save.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving…</> : draft.length ? `Save ${draft.length} ${draft.length === 1 ? "date" : "dates"}` : "Save dates"}
+              </Button>
             </>
           ) : (
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>

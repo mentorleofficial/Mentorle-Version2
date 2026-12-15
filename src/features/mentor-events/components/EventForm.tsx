@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,12 +17,15 @@ import {
   Plus,
   Tag,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  ImageOff
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { useQuery } from "@tanstack/react-query";
 import SessionManager from "./SessionManager";
+import { DateField, TimeField } from "@/components/ui/ist-date-time";
+import { istToday } from "@/lib/istDateTime";
 import { fetchEventPayoutTerms } from "@/lib/tierPricing";
 import { inr } from "@/features/payouts/usePayouts";
 import type { EventProgram, EventSession } from "../api/events";
@@ -110,6 +113,9 @@ export default function EventForm({
 
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // The saved banner was removed (deleted on save; a newly picked image replaces it instead).
+  const [bannerRemoved, setBannerRemoved] = useState(false);
+  const bannerInput = useRef<HTMLInputElement>(null);
   
   // A single range over several dates (12 Dec 10:00 → 14 Dec 17:00, end time after start time) is shown on
   // mentorle.in as one session a day (the database's event_days()); the form says so.
@@ -165,6 +171,8 @@ export default function EventForm({
         price: initialData.price != null ? String(initialData.price) : "0"
       });
       setImagePreview(initialData.banner_image_url || null);
+      setImageFile(null);
+      setBannerRemoved(false);
       setPlusEligible(initialData.plus_eligible ?? false);
 
       // Check if event has sessions
@@ -217,6 +225,7 @@ export default function EventForm({
     });
     setImageFile(null);
     setImagePreview(null);
+    setBannerRemoved(false);
     setIsMultiSession(false);
     setShowAdvanced(false);
     setSessions([]);
@@ -232,10 +241,20 @@ export default function EventForm({
     }));
   };
 
+  const setField = (name: keyof typeof formData, value: string) => setFormData((prev) => ({ ...prev, [name]: value }));
+
+  const removeImage = () => {
+    setImageFile(null);
+    setImagePreview(null);
+    setBannerRemoved(!!initialData?.banner_image_url);
+    if (bannerInput.current) bannerInput.current.value = "";
+  };
+
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setImageFile(file);
+      setBannerRemoved(false);
       const reader = new FileReader();
       reader.onloadend = () => {
         setImagePreview(reader.result as string);
@@ -384,7 +403,7 @@ export default function EventForm({
       highlights: highlightLines(formData.highlights)
     };
     
-    onSubmit(submitData, imageFile);
+    onSubmit({ ...submitData, remove_banner: bannerRemoved && !imageFile }, imageFile);
   };
 
   const selectStyle = "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-1.5";
@@ -523,6 +542,7 @@ export default function EventForm({
               <div>
                 <Label htmlFor="banner_image">Featured Image</Label>
                 <Input
+                  ref={bannerInput}
                   id="banner_image"
                   type="file"
                   accept="image/*"
@@ -530,13 +550,25 @@ export default function EventForm({
                   className="mt-1.5 cursor-pointer file:text-primary file:font-semibold"
                 />
                 {imagePreview && (
-                  <div className="mt-3">
+                  <div className="mt-3 space-y-2">
                     <img
                       src={imagePreview}
                       alt="Preview"
                       className="w-full h-36 object-cover rounded-lg border shadow-sm"
                     />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                      onClick={removeImage}
+                    >
+                      <ImageOff className="h-3.5 w-3.5 mr-1.5" /> Remove image
+                    </Button>
                   </div>
+                )}
+                {bannerRemoved && !imagePreview && (
+                  <p className="mt-2 text-xs text-muted-foreground">The image is removed when you save.</p>
                 )}
               </div>
             </div>
@@ -634,26 +666,23 @@ export default function EventForm({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="start_date">Start Date *</Label>
-                    <Input
+                    <DateField
                       id="start_date"
-                      name="start_date"
-                      type="date"
-                      min={!initialData ? getISTDateString(new Date()) : undefined}
                       value={formData.start_date}
-                      onChange={handleInputChange}
-                      required={!isMultiSession}
+                      onChange={(v) =>
+                        // The end day follows a start moved past it (most events are one day).
+                        setFormData((prev) => ({ ...prev, start_date: v, end_date: !prev.end_date || prev.end_date < v ? v : prev.end_date }))
+                      }
                       className="mt-1.5"
                     />
                   </div>
                   <div>
                     <Label htmlFor="start_time">Start Time *</Label>
-                    <Input
+                    <TimeField
                       id="start_time"
-                      name="start_time"
-                      type="time"
                       value={formData.start_time}
-                      onChange={handleInputChange}
-                      required={!isMultiSession}
+                      date={formData.start_date}
+                      onChange={(v) => setField("start_time", v)}
                       className="mt-1.5"
                     />
                   </div>
@@ -669,26 +698,22 @@ export default function EventForm({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="end_date">End Date *</Label>
-                    <Input
+                    <DateField
                       id="end_date"
-                      name="end_date"
-                      type="date"
-                      min={formData.start_date || (!initialData ? getISTDateString(new Date()) : undefined)}
                       value={formData.end_date}
-                      onChange={handleInputChange}
-                      required={!isMultiSession}
+                      min={formData.start_date && formData.start_date > istToday() ? formData.start_date : istToday()}
+                      onChange={(v) => setField("end_date", v)}
                       className="mt-1.5"
                     />
                   </div>
                   <div>
                     <Label htmlFor="end_time">End Time *</Label>
-                    <Input
+                    <TimeField
                       id="end_time"
-                      name="end_time"
-                      type="time"
                       value={formData.end_time}
-                      onChange={handleInputChange}
-                      required={!isMultiSession}
+                      date={formData.end_date}
+                      after={formData.end_date && formData.end_date === formData.start_date ? formData.start_time : undefined}
+                      onChange={(v) => setField("end_time", v)}
                       className="mt-1.5"
                     />
                   </div>
@@ -805,15 +830,19 @@ export default function EventForm({
                     </div>
                     <div>
                       <Label htmlFor="registration_deadline">Registration Deadline</Label>
-                      <Input
+                      <DateField
                         id="registration_deadline"
-                        name="registration_deadline"
-                        type="date"
-                        max={formData.start_date || undefined}
                         value={formData.registration_deadline}
-                        onChange={handleInputChange}
+                        max={(isMultiSession ? [...sessions].map((s) => s.date).filter(Boolean).sort()[0] : formData.start_date) || undefined}
+                        placeholder="No deadline"
+                        onChange={(v) => setField("registration_deadline", v)}
                         className="mt-1.5"
                       />
+                      {formData.registration_deadline && (
+                        <button type="button" onClick={() => setField("registration_deadline", "")} className="mt-1 text-xs text-muted-foreground underline-offset-2 hover:underline">
+                          Remove deadline
+                        </button>
+                      )}
                     </div>
                   </div>
                   

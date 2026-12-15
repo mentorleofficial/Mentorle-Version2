@@ -67,6 +67,13 @@ export async function previewDates(offeringId: string, dates: string[]): Promise
   return (data ?? []) as PreviewDate[];
 }
 
+// The same check before the group is saved (the Add offering window): against the mentor's own calendar.
+export async function previewNewDates(durationMinutes: number, dates: string[]): Promise<PreviewDate[]> {
+  const { data, error } = await db.rpc("preview_group_dates", { _duration_minutes: durationMinutes, _dates: dates });
+  if (error) throw error;
+  return (data ?? []) as PreviewDate[];
+}
+
 export async function saveDates(offeringId: string, dates: string[]) {
   const { error } = await db.rpc("set_group_schedule", { _offering_id: offeringId, _dates: dates });
   if (error) throw error;

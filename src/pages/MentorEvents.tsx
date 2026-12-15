@@ -157,19 +157,18 @@ export default function MentorEvents() {
 
       if (currentEvent) {
         // Edit flow
-        let bannerUrl = currentEvent.banner_image_url;
-        if (imageFile) {
-          // Delete old one if exists
-          if (currentEvent.banner_image_url) {
-            await deleteEventBanner(currentEvent.banner_image_url);
-          }
-          bannerUrl = await uploadEventBanner(imageFile, currentEvent.id);
-        }
-        
+        // A new image replaces the banner; "Remove image" clears it. The old file is deleted only after the
+        // event is saved, so a failed save never leaves the event pointing at a missing image.
+        const oldBanner = currentEvent.banner_image_url;
+        let bannerUrl = oldBanner;
+        if (imageFile) bannerUrl = await uploadEventBanner(imageFile, currentEvent.id);
+        else if (formData.remove_banner) bannerUrl = null;
+
         await updateEvent.mutateAsync({
           id: currentEvent.id,
           data: { ...eventPayload, banner_image_url: bannerUrl }
         });
+        if (oldBanner && oldBanner !== bannerUrl) await deleteEventBanner(oldBanner).catch(() => {});
       } else {
         // Create flow
         const newEvent = await createEvent.mutateAsync(eventPayload);

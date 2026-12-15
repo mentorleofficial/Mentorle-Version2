@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPin, School, Search, UserPlus, X } from "lucide-react";
+import { Loader2, Search, UserPlus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,15 +11,18 @@ import { useToast } from "@/hooks/use-toast";
 import {
   MAX_INVITES_PER_SEND,
   MIN_SEARCH,
-  initials,
   inviteMentees,
   joinedLabel,
   listInvites,
   revokeInvite,
   searchMentees,
   type InviteStatus,
+  type OfferingInvite,
   type MenteeMatch,
 } from "./api";
+import MenteeIdentity from "./MenteeIdentity";
+import RevokeInviteDialog from "./RevokeInviteDialog";
+import { useDebounced } from "./useDebounced";
 
 type Props = {
   offering: { id: string; title: string; status: string } | null;
@@ -34,40 +36,6 @@ const statusBadge = (status: InviteStatus | null) => {
   return null;
 };
 
-function useDebounced<T>(value: T, delay = 300) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(id);
-  }, [value, delay]);
-  return debounced;
-}
-
-// The details that tell two mentees with the same name apart: partly hidden email, college, location, headline
-// and when they joined. Never the full email or phone number.
-function MenteeIdentity({ name, avatar, emailHint, college, location, extra }: {
-  name: string | null; avatar: string | null; emailHint: string | null; college: string | null; location: string | null; extra?: string | null;
-}) {
-  return (
-    <div className="flex min-w-0 flex-1 items-start gap-3">
-      <Avatar className="h-9 w-9 shrink-0">
-        {avatar && <AvatarImage src={avatar} alt="" />}
-        <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name || "Unnamed mentee"}</p>
-        {emailHint && <p className="truncate text-xs text-muted-foreground">{emailHint}</p>}
-        {(college || location) && (
-          <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-            {college && <span className="inline-flex min-w-0 items-center gap-1"><School className="h-3 w-3 shrink-0" /><span className="truncate">{college}</span></span>}
-            {location && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3 w-3 shrink-0" /><span className="truncate">{location}</span></span>}
-          </p>
-        )}
-        {extra && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{extra}</p>}
-      </div>
-    </div>
-  );
-}
 
 export default function InviteMenteesDialog({ offering, onOpenChange }: Props) {
   const { toast } = useToast();
@@ -121,9 +89,11 @@ export default function InviteMenteesDialog({ offering, onOpenChange }: Props) {
     onError: (err: Error) => toast({ variant: "destructive", title: "Couldn't send the invites", description: err.message }),
   });
 
+  const [revoking, setRevoking] = useState<OfferingInvite | null>(null);
   const revoke = useMutation({
     mutationFn: revokeInvite,
     onSuccess: () => {
+      setRevoking(null);
       refresh();
       toast({ title: "Invite revoked", description: "They can no longer book this offering. Sessions already booked stay." });
     },
@@ -256,9 +226,7 @@ export default function InviteMenteesDialog({ offering, onOpenChange }: Props) {
                           size="sm"
                           className="h-7 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
                           disabled={revoke.isPending}
-                          onClick={() => {
-                            if (confirm(`Revoke ${i.full_name ?? "this mentee"}'s invite? They won't be able to book this offering.`)) revoke.mutate(i.id);
-                          }}
+                          onClick={() => setRevoking(i)}
                         >
                           Revoke
                         </Button>
@@ -281,6 +249,13 @@ export default function InviteMenteesDialog({ offering, onOpenChange }: Props) {
           )}
         </DialogFooter>
       </DialogContent>
+      <RevokeInviteDialog
+        invite={revoking}
+        offeringId={offeringId}
+        pending={revoke.isPending}
+        onConfirm={(i) => revoke.mutate(i.id)}
+        onOpenChange={(o) => { if (!o) setRevoking(null); }}
+      />
     </Dialog>
   );
 }

@@ -47,6 +47,14 @@ export async function searchMentees(offeringId: string, query: string): Promise<
   return (data ?? []) as MenteeMatch[];
 }
 
+// The same search before the offering exists (the Add offering window); nobody has an invite status yet.
+export async function searchMenteesForMentor(query: string): Promise<MenteeMatch[]> {
+  if (query.trim().length < MIN_SEARCH) return [];
+  const { data, error } = await db.rpc("search_mentees_for_mentor", { _query: query.trim() });
+  if (error) throw error;
+  return (data ?? []) as MenteeMatch[];
+}
+
 export async function listInvites(offeringId: string): Promise<OfferingInvite[]> {
   const { data, error } = await db.rpc("list_offering_invites", { _offering_id: offeringId });
   if (error) throw error;
